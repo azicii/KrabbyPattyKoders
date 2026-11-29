@@ -15,3 +15,19 @@
     padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
   }
 }
+
+/* PICABILITY_PRIMARY_SAFE_AREA_V2 */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    .picability-page-friends > .picability-page-surface,
+    .picability-page-feed > .picability-page-surface {
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+  }
+}
+
+/* Keep refresh feedback inside the visible viewport. */
+.picability-refresh-indicator {
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  pointer-events: none;
+}

@@ -2235,7 +2235,7 @@ export default function App() {
                     onTouchEnd={handleTouchEnd}
                 >
                     <div
-                        className={`fixed top-5 left-1/2 z-[90] -translate-x-1/2 transition-all duration-200 ${pullDistance > 0 || isRefreshing
+                        className={`picability-refresh-indicator fixed left-1/2 z-[110] pointer-events-none -translate-x-1/2 transition-all duration-200 ${pullDistance > 0 || isRefreshing
                                 ? 'opacity-100 translate-y-0'
                                 : 'opacity-0 -translate-y-3 pointer-events-none'
                             }`}
@@ -2251,7 +2251,7 @@ export default function App() {
                                     transform: isRefreshing
                                         ? undefined
                                         : `rotate(${Math.min(visiblePullDistance, 80) * 4}deg)`,
-                                    opacity: Math.min(Math.max(visiblePullDistance / refreshTriggerDistance, 0.25), 1)
+                                    opacity: isRefreshing ? 1 : Math.min(Math.max(visiblePullDistance / refreshTriggerDistance, 0.25), 1)
                                 }}
                             />
                         </div>
@@ -2260,7 +2260,7 @@ export default function App() {
                     <div
                         className={`flex w-[300%] items-start ${isDragging ? '' : 'transition-transform duration-[360ms] ease-out'}`}
                         style={{
-                            transform: `translateX(calc(-${activePrimaryIndex * 33.333333}% + ${touchDeltaX}px)) translateY(${visiblePullDistance}px)`
+                            transform: `translateX(calc(-${activePrimaryIndex * 33.333333}% + ${touchDeltaX}px)) translateY(${Math.min(visiblePullDistance * 0.4, 36)}px)`
                         }}
                     >
                             <div

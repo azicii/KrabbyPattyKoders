@@ -410,7 +410,7 @@ export function PicabilityPageShell({
 
     return (
         <div
-            className={`picability-page-shell relative min-h-screen overflow-hidden ${className}`}
+            className={`picability-page-shell picability-page-${variant} relative min-h-screen overflow-hidden ${className}`}
             style={{
                 backgroundColor:
                     baseBackground
