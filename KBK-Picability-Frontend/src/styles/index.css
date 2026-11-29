@@ -8,3 +8,10 @@
     padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
   }
 }
+
+/* PICABILITY_WEB_SAFE_AREA_V1 */
+@supports (-webkit-touch-callout: none) {
+  html:not(.picability-native-ios) .picability-ios-tracker {
+    padding-top: calc(env(safe-area-inset-top, 0px) + 20px);
+  }
+}

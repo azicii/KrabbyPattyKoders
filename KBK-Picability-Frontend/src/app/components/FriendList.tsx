@@ -28,6 +28,7 @@ interface FriendsListProps {
   currentUserId: string; // From App.tsx
   refreshKey: number;
   multiSelectMode?: boolean;
+  singleSelectMode?: boolean;
   selectedFriendIds?: string[];
   onToggleFriendSelection?: (friend: User) => void;
     onFinishMultiSelect?: () => void;
@@ -47,6 +48,7 @@ export function FriendsList({
     currentUserId,
     refreshKey,
     multiSelectMode = false,
+    singleSelectMode = false,
     selectedFriendIds = [],
     onOpenProfile,
     onToggleFriendSelection,
@@ -432,6 +434,8 @@ Continue?`
                                                   onToggleFriendSelection?.(
                                                       friend
                                                   );
+                                              } else if (singleSelectMode) {
+                                                  onSelectFriend?.(friend);
                                               } else {
                                                   onOpenProfile?.(
                                                       friend.name

@@ -2288,6 +2288,7 @@ export default function App() {
                                     }
                                 }}
                                 onSelectFriend={handleSelectFriend}
+                                singleSelectMode={isSelectingFriendForStreak}
                                 onOpenProfile={
                                     handleOpenProfile
                                 }
