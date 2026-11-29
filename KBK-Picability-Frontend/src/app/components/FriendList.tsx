@@ -1,5 +1,5 @@
-import { ArrowLeft, Sun, Moon, UserPlus, Zap, Clock, Check, X, Loader2, Trash2, CheckCircle2, ShieldBan } from 'lucide-react';
-import { useState, useEffect } from 'react';
+import { ArrowLeft, Sun, Moon, UserPlus, Zap, Clock, Check, X, Loader2, Trash2, CheckCircle2, ShieldBan, Flame, UserMinus } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
 import { User } from './UserSearch.tsx';
 
 export interface PendingRequest {
@@ -59,6 +59,30 @@ export function FriendsList({
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<number | null>(null);
 
+  // PICABILITY_FRIEND_SWIPE_V1
+  const [openSwipeId, setOpenSwipeId] = useState<string | null>(null);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+
+  const swipeStart = useRef<{
+    id: string;
+    x: number;
+    y: number;
+    base: number;
+    horizontal: boolean;
+  } | null>(null);
+
+  const suppressClickUntil = useRef(0);
+  const swipeWidth = 136;
+  const selectionMode = multiSelectMode || singleSelectMode;
+
+  useEffect(() => {
+    setOpenSwipeId(null);
+    setDraggingId(null);
+    setDragOffset(0);
+    swipeStart.current = null;
+  }, [refreshKey, multiSelectMode, singleSelectMode]);
+
   // Feedback states
   const [showSuccess, setShowSuccess] = useState(false);
   const [removedName, setRemovedName] = useState("");
@@ -73,7 +97,7 @@ export function FriendsList({
   const fetchData = async () => {
     try {
       setLoading(true);
-      
+
         const savedUser = localStorage.getItem('picabilityUser');
         const token = savedUser ? JSON.parse(savedUser).token : null;
 
@@ -253,11 +277,11 @@ Continue?`
     if (success) {
       // 1. Immediately remove from local UI list
       setFriends(prev => prev.filter(f => f.id !== friendId));
-      
+
       // 2. Show the success popup
       setRemovedName(friendName);
       setShowSuccess(true);
-      
+
       // 3. Hide popup after 3 seconds
       setTimeout(() => setShowSuccess(false), 3000);
     }
@@ -275,7 +299,7 @@ Continue?`
                 Authorization: `Bearer ${token}`
             }
         });
-      if (res.ok) fetchData(); 
+      if (res.ok) fetchData();
     } finally {
       setActionId(null);
     }
@@ -293,7 +317,7 @@ Continue?`
                 Authorization: `Bearer ${token}`
             }
         });
-      if (res.ok) fetchData(); 
+      if (res.ok) fetchData();
     } finally {
       setActionId(null);
     }
@@ -301,7 +325,7 @@ Continue?`
 
   return (
     <div className={`min-h-screen p-6 transition-colors duration-300 relative overflow-hidden ${isDark ? 'bg-slate-900' : 'bg-slate-50'}`}>
-      
+
       {/* SUCCESS POPUP */}
       {showSuccess && (
         <div className="fixed top-10 left-1/2 -translate-x-1/2 z-[100] animate-in fade-in slide-in-from-top-4 duration-300">
@@ -423,104 +447,183 @@ Continue?`
                                   selectedFriendIds.includes(friend.id);
 
                               return (
-                                  <div
-                                      key={friend.id}
-                                      className="flex gap-2 animate-in fade-in slide-in-from-bottom-2 duration-300"
-                                  >
-                                      <button
-                                          type="button"
-                                          onClick={() => {
-                                              if (multiSelectMode) {
-                                                  onToggleFriendSelection?.(
-                                                      friend
-                                                  );
-                                              } else if (singleSelectMode) {
-                                                  onSelectFriend?.(friend);
-                                              } else {
-                                                  onOpenProfile?.(
-                                                      friend.name
-                                                  );
-                                              }
-                                          }}
-                                          className={`flex-1 flex items-center justify-between p-5 rounded-3xl transition-all ${isSelected && multiSelectMode
-                                                  ? 'ring-2 ring-teal-500 bg-teal-500/10'
-                                                  : isDark
-                                                      ? 'bg-slate-800/50 hover:bg-slate-800'
-                                                      : 'bg-white hover:bg-slate-50 shadow-sm'
-                                              }`}
-                                      >
-                                          <div className="flex items-center gap-4">
-                                              <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-600 flex items-center justify-center text-white font-bold">
-                                                  {friend.avatar}
-                                              </div>
+  <div
+    key={friend.id}
+    data-friend-swipe={!selectionMode ? 'true' : undefined}
+    className="relative w-full overflow-hidden rounded-3xl"
+    style={{ touchAction: 'pan-y' }}
+    onPointerDown={event => {
+      if (selectionMode || !event.isPrimary || event.button !== 0) return;
 
-                                              <div className="text-left">
-                                                  <h3
-                                                      className={`font-semibold ${isDark
-                                                              ? 'text-slate-100'
-                                                              : 'text-slate-800'
-                                                          }`}
-                                                  >
-                                                      {friend.name}
-                                                  </h3>
+      swipeStart.current = {
+        id: friend.id,
+        x: event.clientX,
+        y: event.clientY,
+        base: openSwipeId === friend.id ? swipeWidth : 0,
+        horizontal: false
+      };
+    }}
+    onPointerMove={event => {
+      const start = swipeStart.current;
+      if (!start || start.id !== friend.id) return;
 
-                                                  <p className="text-sm text-slate-500">
-                                                      {friend.username}
-                                                  </p>
-                                              </div>
-                                          </div>
+      const dx = event.clientX - start.x;
+      const dy = event.clientY - start.y;
 
-                                          {multiSelectMode ? (
-                                              <div
-                                                  className={`w-7 h-7 rounded-full flex items-center justify-center border-2 transition-all ${isSelected
-                                                          ? 'bg-teal-500 border-teal-500 text-white'
-                                                          : isDark
-                                                              ? 'border-slate-600'
-                                                              : 'border-slate-300'
-                                                      }`}
-                                              >
-                                                  {isSelected && (
-                                                      <Check className="w-4 h-4" />
-                                                  )}
-                                              </div>
-                                          ) : null}
-                                      </button>
+      if (!start.horizontal) {
+        if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) {
+          swipeStart.current = null;
+          return;
+        }
 
-                                      {!multiSelectMode && (
-    <button
-        type="button"
-        title={`Block ${friend.name}`}
-        aria-label={`Block ${friend.name}`}
-        disabled={blockingFriendId !== null}
-        onClick={() => handleBlockFriend(friend.id, friend.name)}
-        className={`p-4 rounded-3xl transition-all ${
-            isDark
-                ? 'bg-slate-800/50 hover:bg-rose-500/20 text-rose-400'
-                : 'bg-white hover:bg-rose-50 text-rose-600 shadow-sm'
-        }`}
+        if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
+        if (dx < 0 && start.base === 0) return;
+
+        start.horizontal = true;
+        event.currentTarget.setPointerCapture(event.pointerId);
+        setOpenSwipeId(null);
+        setDraggingId(friend.id);
+      }
+
+      setDragOffset(Math.max(0, Math.min(swipeWidth, start.base + dx)));
+    }}
+    onPointerUp={event => {
+      const start = swipeStart.current;
+      swipeStart.current = null;
+
+      if (!start || start.id !== friend.id || !start.horizontal) return;
+
+      const offset = start.base + event.clientX - start.x;
+      setOpenSwipeId(offset >= swipeWidth / 2 ? friend.id : null);
+      setDraggingId(null);
+      setDragOffset(0);
+      suppressClickUntil.current = Date.now() + 350;
+
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    }}
+    onPointerCancel={() => {
+      swipeStart.current = null;
+      setDraggingId(null);
+      setDragOffset(0);
+    }}
+  >
+    {!selectionMode && (
+      <div className="absolute inset-y-0 left-0 flex w-[136px]">
+        <button
+          type="button"
+          tabIndex={openSwipeId === friend.id ? 0 : -1}
+          aria-label={`Block ${friend.name}`}
+          disabled={blockingFriendId !== null}
+          onClick={() => {
+            setOpenSwipeId(null);
+            void handleBlockFriend(friend.id, friend.name);
+          }}
+          className="w-1/2 flex flex-col items-center justify-center gap-1 bg-rose-600 text-white"
+        >
+          <ShieldBan className="w-5 h-5" />
+          <span className="text-xs font-semibold">Block</span>
+        </button>
+
+        <button
+          type="button"
+          tabIndex={openSwipeId === friend.id ? 0 : -1}
+          aria-label={`Unfriend ${friend.name}`}
+          onClick={() => {
+            setOpenSwipeId(null);
+            void handleUnfriend(friend.id, friend.name);
+          }}
+          className="w-1/2 flex flex-col items-center justify-center gap-1 bg-amber-600 text-white"
+        >
+          <UserMinus className="w-5 h-5" />
+          <span className="text-xs font-semibold">Unfriend</span>
+        </button>
+      </div>
+    )}
+
+    <div
+      className={`relative flex w-full items-center gap-2 rounded-3xl p-4 ${
+        draggingId === friend.id ? '' : 'transition-transform duration-200 ease-out'
+      } ${
+        isSelected && multiSelectMode
+          ? 'ring-2 ring-inset ring-teal-500 bg-teal-500/10'
+          : isDark ? 'bg-slate-800' : 'bg-white shadow-sm'
+      }`}
+      style={{
+        transform: `translateX(${
+          selectionMode ? 0 :
+          draggingId === friend.id ? dragOffset :
+          openSwipeId === friend.id ? swipeWidth : 0
+        }px)`
+      }}
     >
-        <ShieldBan className="w-5 h-5" />
-    </button>
-)}
-{!multiSelectMode && (
-                                          <button
-                                              type="button"
-                                              onClick={() =>
-                                                  handleUnfriend(
-                                                      friend.id,
-                                                      friend.name
-                                                  )
-                                              }
-                                              className={`p-4 rounded-3xl transition-all ${isDark
-                                                      ? 'bg-slate-800/50 hover:bg-rose-500/20 text-rose-500'
-                                                      : 'bg-white hover:bg-rose-50 text-rose-500 shadow-sm'
-                                                  }`}
-                                          >
-                                              <Trash2 className="w-5 h-5" />
-                                          </button>
-                                      )}
-                                  </div>
-                              );
+      <button
+        type="button"
+        className="flex flex-1 min-w-0 items-center gap-4 text-left"
+        onClick={() => {
+          if (Date.now() < suppressClickUntil.current) return;
+
+          if (openSwipeId) {
+            setOpenSwipeId(null);
+            return;
+          }
+
+          if (multiSelectMode) {
+            onToggleFriendSelection?.(friend);
+          } else if (singleSelectMode) {
+            onSelectFriend?.(friend);
+          } else {
+            onOpenProfile?.(friend.name);
+          }
+        }}
+      >
+        <div className="w-14 h-14 shrink-0 rounded-2xl bg-gradient-to-br from-teal-500 to-cyan-600 flex items-center justify-center text-white font-bold">
+          {friend.avatar}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <h3 className={`truncate font-semibold ${isDark ? 'text-slate-100' : 'text-slate-800'}`}>
+            {friend.name}
+          </h3>
+          <p className="truncate text-sm text-slate-500">
+            {friend.username}
+          </p>
+        </div>
+
+        {multiSelectMode && (
+          <div className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center border-2 ${
+            isSelected ? 'bg-teal-500 border-teal-500 text-white' :
+            isDark ? 'border-slate-600' : 'border-slate-300'
+          }`}>
+            {isSelected && <Check className="w-4 h-4" />}
+          </div>
+        )}
+      </button>
+
+      {!selectionMode && (
+        <button
+          type="button"
+          title={`Start streak with ${friend.name}`}
+          aria-label={`Start streak with ${friend.name}`}
+          className={`shrink-0 w-12 h-12 rounded-2xl flex items-center justify-center text-orange-400 ${
+            isDark ? 'bg-slate-700' : 'bg-orange-50'
+          }`}
+          onClick={() => {
+            if (Date.now() < suppressClickUntil.current) return;
+            if (openSwipeId) {
+              setOpenSwipeId(null);
+              return;
+            }
+            onSelectFriend?.(friend);
+          }}
+        >
+          <Flame className="w-6 h-6" />
+        </button>
+      )}
+    </div>
+  </div>
+);
                           })
           ) : (
             <div className="text-center py-10 text-slate-500">No friends yet. Start searching!</div>

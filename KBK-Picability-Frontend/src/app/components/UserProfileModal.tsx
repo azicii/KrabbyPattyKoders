@@ -5,6 +5,9 @@ import {
     Trophy,
     UserPlus,
     ShieldBan,
+    MoreHorizontal,
+    Flag,
+    UserMinus,
     X,
     Zap
 } from 'lucide-react';
@@ -50,6 +53,7 @@ interface UserProfileModalProps {
     onStartStreak: (user: User) => void;
     onFriendRequestSent?: () => void;
     onBlockSuccess?: () => void;
+    onRemoveFriend?: (friendId: string, friendName: string) => Promise<boolean>;
 }
 
 export function UserProfileModal({
@@ -58,7 +62,8 @@ export function UserProfileModal({
     onClose,
     onStartStreak,
     onFriendRequestSent,
-    onBlockSuccess
+    onBlockSuccess,
+    onRemoveFriend
 }: UserProfileModalProps) {
     const [
         profile,
@@ -170,6 +175,17 @@ export function UserProfileModal({
         };
 
         void fetchProfile();
+    }, [userName]);
+
+    const [showActionMenu, setShowActionMenu] = useState(false);
+    const [removingFriend, setRemovingFriend] = useState(false);
+
+    useEffect(() => {
+        setShowActionMenu(false);
+        setShowReportForm(false);
+        setReportFeedback('');
+        setReportDetails('');
+        setReportReason('Harassment');
     }, [userName]);
 
     // PROFILE_REPORT_STATE
@@ -523,6 +539,79 @@ Continue?`
                     <X className="w-5 h-5" />
                 </button>
 
+                {/* PICABILITY_PROFILE_ACTION_MENU_V1 */}
+                {profile && profile.relationshipStatus !== 'Self' && (
+                    <div className="absolute top-5 left-5 z-20">
+                        <button
+                            type="button"
+                            aria-label="Profile actions"
+                            aria-expanded={showActionMenu}
+                            onClick={() => setShowActionMenu(value => !value)}
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                                isDark ? 'bg-slate-800 text-slate-300' :
+                                'bg-slate-100 text-slate-600'
+                            }`}
+                        >
+                            <MoreHorizontal className="w-5 h-5" />
+                        </button>
+
+                        {showActionMenu && (
+                            <div className={`absolute left-0 top-12 w-44 rounded-2xl border shadow-xl overflow-hidden ${
+                                isDark ? 'bg-slate-800 border-slate-700 text-slate-100' :
+                                'bg-white border-slate-200 text-slate-800'
+                            }`}>
+                                <button
+                                    type="button"
+                                    disabled={submittingReport}
+                                    onClick={() => {
+                                        setShowActionMenu(false);
+                                        setShowReportForm(true);
+                                        setReportFeedback('');
+                                    }}
+                                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-semibold hover:bg-slate-500/10"
+                                >
+                                    <Flag className="w-4 h-4 text-amber-500" />
+                                    Report
+                                </button>
+
+                                {profile.relationshipStatus === 'Friends' && (
+                                    <button
+                                        type="button"
+                                        disabled={removingFriend}
+                                        onClick={async () => {
+                                            setShowActionMenu(false);
+                                            setRemovingFriend(true);
+                                            try {
+                                                const success = await onRemoveFriend?.(profile.id, profile.userName);
+                                                if (success) onClose();
+                                            } finally {
+                                                setRemovingFriend(false);
+                                            }
+                                        }}
+                                        className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-semibold hover:bg-slate-500/10"
+                                    >
+                                        <UserMinus className="w-4 h-4" />
+                                        Unfriend
+                                    </button>
+                                )}
+
+                                <button
+                                    type="button"
+                                    disabled={blockingUser}
+                                    onClick={() => {
+                                        setShowActionMenu(false);
+                                        void blockProfileUser();
+                                    }}
+                                    className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm font-semibold text-rose-500 hover:bg-rose-500/10"
+                                >
+                                    <ShieldBan className="w-4 h-4" />
+                                    Block
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {loading ? (
                     <div className="flex flex-col items-center justify-center py-24">
                         <Loader2 className="w-9 h-9 text-teal-500 animate-spin mb-4" />
@@ -835,18 +924,7 @@ Continue?`
                                                     Start Streak
                                                 </button>
                                             )}
-                                    {/* PROFILE_REPORT_UI */}
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowReportForm(value => !value);
-                                            setReportFeedback('');
-                                        }}
-                                        disabled={submittingReport}
-                                        className="flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-amber-500/10 text-amber-500 hover:bg-amber-500/20 font-semibold transition-all disabled:opacity-60"
-                                    >
-                                        Report User
-                                    </button>
+                                    {/* Profile report form */}
 
                                     {(showReportForm || reportFeedback) && (
                                         <div className={`col-span-full rounded-2xl border p-4 ${
@@ -946,17 +1024,7 @@ Continue?`
                                             )}
                                         </div>
                                     )}
-                                    <button
-                                        type="button"
-                                        onClick={blockProfileUser}
-                                        disabled={blockingUser}
-                                        className="flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-rose-500/10 text-rose-500 hover:bg-rose-500/20 font-semibold transition-all disabled:opacity-60"
-                                    >
-                                        {blockingUser
-                                            ? <Loader2 className="w-5 h-5 animate-spin" />
-                                            : <ShieldBan className="w-5 h-5" />}
-                                        Block User
-                                    </button>
+
                                 </div>
                             )}
                     </div>

@@ -575,6 +575,11 @@ export default function App() {
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+        // Friend tiles own their horizontal swipe gestures.
+        if (e.target instanceof Element &&
+            e.target.closest('[data-friend-swipe="true"]')) {
+            return;
+        }
         if (window.innerWidth >= 768 || isRefreshing) return;
 
         setTouchStartX(e.touches[0].clientX);
@@ -2608,7 +2613,7 @@ export default function App() {
         )
             }
 
-            
+
             <UserProfileModal
                 userName={
                     openProfileUserName
@@ -2627,6 +2632,7 @@ export default function App() {
                     setFriendsRefreshKey(current => current + 1);
                     void fetchPendingFriendRequestCount();
                 }}
+                onRemoveFriend={handleRemoveFriend}
                 onFriendRequestSent={() => {
                     void fetchPendingFriendRequestCount();
 
