@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, ShieldBan } from 'lucide-react';
+import { Loader2, ShieldBan, UserRound } from 'lucide-react';
 
 const BASE_URL = 'https://kbk-picability-backend.onrender.com';
 
@@ -139,14 +139,12 @@ You may interact with each other again, but deleted friendships and streaks will
     };
 
     return (
-        <section className="mt-4">
-            <div className="flex items-center gap-2 mb-2">
-                <ShieldBan className="w-5 h-5 text-rose-500" />
-                <h3 className="font-semibold">Blocked Users</h3>
-            </div>
+        <section className="space-y-4">
 
-            <p className="text-xs opacity-70 mb-3">
-                Manage people you have blocked. Unblocking does not
+            <p className={`text-sm leading-relaxed ${
+                isDark ? 'text-slate-400' : 'text-slate-600'
+            }`}>
+                Manage the accounts you have blocked. Unblocking does not
                 restore deleted friendships or streaks.
             </p>
 
@@ -164,12 +162,22 @@ You may interact with each other again, but deleted friendships and streaks will
                     )}
 
                     {!error && users.length === 0 && (
-                        <p className="text-sm opacity-60 py-2">
-                            You haven't blocked anyone.
-                        </p>
+                        <div className={`rounded-2xl p-6 text-center ${
+                            isDark ? 'bg-slate-800' : 'bg-slate-50'
+                        }`}>
+                            <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-teal-500/10">
+                                <ShieldBan className="h-6 w-6 text-teal-500" />
+                            </div>
+                            <p className="text-sm font-semibold">
+                                No blocked users
+                            </p>
+                            <p className="mt-1 text-xs text-slate-500">
+                                Accounts you block will appear here.
+                            </p>
+                        </div>
                     )}
 
-                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                    <div className="space-y-2">
                         {users.map(user => (
                             <div
                                 key={user.userId}
@@ -177,15 +185,20 @@ You may interact with each other again, but deleted friendships and streaks will
                                     isDark ? 'bg-slate-800' : 'bg-slate-100'
                                 }`}
                             >
-                                <span className="text-sm font-medium truncate">
-                                    {user.userName || 'Unknown user'}
-                                </span>
+                                <div className="flex items-center gap-3 flex-1 min-w-0">
+                                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-teal-500/10 text-teal-500">
+                                        <UserRound className="h-5 w-5" />
+                                    </div>
+                                    <span className="text-sm font-semibold truncate">
+                                        {user.userName || 'Unknown user'}
+                                    </span>
+                                </div>
 
                                 <button
                                     type="button"
                                     disabled={busyUserId !== null}
                                     onClick={() => void unblockUser(user)}
-                                    className="shrink-0 rounded-lg px-3 py-2 text-sm font-semibold text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+                                    className="shrink-0 min-h-11 rounded-xl border border-teal-500/30 px-3 py-2 text-sm font-semibold text-teal-500 hover:bg-teal-500/10 disabled:opacity-50"
                                 >
                                     {busyUserId === user.userId
                                         ? 'Unblocking...'

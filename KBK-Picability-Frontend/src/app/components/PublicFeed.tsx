@@ -1,6 +1,7 @@
 import {
     ArrowLeft,
     CalendarDays,
+    Flag,
     MessageCircle,
     Send,
     Users,
@@ -605,11 +606,60 @@ export function PublicFeed({
         setCommentReportReason('Harassment');
         setCommentReportDetails('');
         setCommentReportFeedback('');
-        setLastReportedCommentId(null);
     };
+    // PICABILITY_COMMENT_REPORT_MODAL_V2
+    const renderCommentReportAction = (comment: PublicFeedComment) => {
+        let currentUserId = '';
+
+        try {
+            const savedUser = localStorage.getItem('picabilityUser');
+            currentUserId = savedUser
+                ? JSON.parse(savedUser).id ?? ''
+                : '';
+        } catch {
+            return null;
+        }
+
+        if (!currentUserId || currentUserId === comment.userId) {
+            return null;
+        }
+
+        if (lastReportedCommentId === comment.id) {
+            return (
+                <p role="status" className="mt-1 text-xs font-medium text-emerald-500">
+                    Report submitted
+                </p>
+            );
+        }
+
+        return (
+            <button
+                type="button"
+                aria-label="Report comment"
+                disabled={submittingCommentReport}
+                onClick={event => {
+                    event.stopPropagation();
+                    setReportingCommentId(comment.id);
+                    setCommentReportReason('Harassment');
+                    setCommentReportDetails('');
+                    setCommentReportFeedback('');
+                }}
+                className={`mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
+                    isDark
+                        ? 'text-slate-400 hover:bg-slate-700 hover:text-amber-400'
+                        : 'text-slate-500 hover:bg-slate-200 hover:text-amber-700'
+                }`}
+            >
+                <Flag className="h-3.5 w-3.5" />
+                Report
+            </button>
+        );
+    };
+
     const toggleComments = async (
         item: PublicFeedItem
     ) => {
+        if (submittingCommentReport) return;
         resetCommentReport();
         if (
             expandedCommentsStreakId ===
@@ -1292,6 +1342,7 @@ export function PublicFeed({
                                                 }
                                             </span>
                                         </div>
+                                        {renderCommentReportAction(item.previewComment)}
                                     </div>
                                 )}
 
@@ -1375,133 +1426,7 @@ export function PublicFeed({
                                                                         comment.text
                                                                     }
                                                                 </p>
-                                                                    {/* COMMENT_REPORT_UI */}
-                                                                    {(() => {
-                                                                        let currentUserId = '';
-
-                                                                        try {
-                                                                            const savedUser = localStorage.getItem('picabilityUser');
-                                                                            currentUserId = savedUser
-                                                                                ? JSON.parse(savedUser).id ?? ''
-                                                                                : '';
-                                                                        } catch {
-                                                                            currentUserId = '';
-                                                                        }
-
-                                                                        return currentUserId !== comment.userId;
-                                                                    })() && (
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                setReportingCommentId(comment.id);
-                                                                                setCommentReportReason('Harassment');
-                                                                                setCommentReportDetails('');
-                                                                                setCommentReportFeedback('');
-                                                                            }}
-                                                                            disabled={submittingCommentReport}
-                                                                            className="mt-1 text-xs font-medium text-amber-500 hover:underline disabled:opacity-50"
-                                                                        >
-                                                                            Report
-                                                                        </button>
-                                                                    )}
-
-                                                                    {reportingCommentId === comment.id && (
-                                                                        <div className={`mt-3 rounded-xl border p-3 space-y-3 ${
-                                                                            isDark
-                                                                                ? 'border-slate-700 bg-slate-800'
-                                                                                : 'border-slate-200 bg-white'
-                                                                        }`}>
-                                                                            <p className="text-sm font-semibold">
-                                                                                Report this comment
-                                                                            </p>
-
-                                                                            <label className="block text-xs font-medium">
-                                                                                Reason
-                                                                                <select
-                                                                                    value={commentReportReason}
-                                                                                    onChange={event =>
-                                                                                        setCommentReportReason(event.target.value)
-                                                                                    }
-                                                                                    disabled={submittingCommentReport}
-                                                                                    className={`mt-1 w-full rounded-lg border p-2 text-sm ${
-                                                                                        isDark
-                                                                                            ? 'border-slate-600 bg-slate-900 text-white'
-                                                                                            : 'border-slate-300 bg-white text-slate-900'
-                                                                                    }`}
-                                                                                >
-                                                                                    {[
-                                                                                        'Harassment',
-                                                                                        'Inappropriate Content',
-                                                                                        'Spam',
-                                                                                        'Impersonation',
-                                                                                        'Other'
-                                                                                    ].map(reason => (
-                                                                                        <option key={reason} value={reason}>
-                                                                                            {reason}
-                                                                                        </option>
-                                                                                    ))}
-                                                                                </select>
-                                                                            </label>
-
-                                                                            <label className="block text-xs font-medium">
-                                                                                Additional details (optional)
-                                                                                <textarea
-                                                                                    value={commentReportDetails}
-                                                                                    onChange={event =>
-                                                                                        setCommentReportDetails(event.target.value)
-                                                                                    }
-                                                                                    maxLength={1000}
-                                                                                    rows={3}
-                                                                                    disabled={submittingCommentReport}
-                                                                                    placeholder="Describe the issue..."
-                                                                                    className={`mt-1 w-full resize-y rounded-lg border p-2 text-sm ${
-                                                                                        isDark
-                                                                                            ? 'border-slate-600 bg-slate-900 text-white'
-                                                                                            : 'border-slate-300 bg-white text-slate-900'
-                                                                                    }`}
-                                                                                />
-                                                                            </label>
-
-                                                                            <div className="flex gap-2">
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => void submitCommentReport()}
-                                                                                    disabled={submittingCommentReport}
-                                                                                    className="flex-1 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
-                                                                                >
-                                                                                    {submittingCommentReport
-                                                                                        ? 'Submitting...'
-                                                                                        : 'Submit Report'}
-                                                                                </button>
-
-                                                                                <button
-                                                                                    type="button"
-                                                                                    onClick={() => {
-                                                                                        setReportingCommentId(null);
-                                                                                        setCommentReportFeedback('');
-                                                                                    }}
-                                                                                    disabled={submittingCommentReport}
-                                                                                    className="rounded-lg border border-slate-500 px-3 py-2 text-sm font-semibold disabled:opacity-50"
-                                                                                >
-                                                                                    Cancel
-                                                                                </button>
-                                                                            </div>
-
-                                                                            {commentReportFeedback && (
-                                                                                <p role="status" className="text-xs text-amber-500">
-                                                                                    {commentReportFeedback}
-                                                                                </p>
-                                                                            )}
-                                                                        </div>
-                                                                    )}
-
-                                                                    {reportingCommentId === null &&
-                                                                        commentReportFeedback &&
-                                                                        lastReportedCommentId === comment.id && (
-                                                                            <p role="status" className="mt-2 text-xs text-emerald-500">
-                                                                                {commentReportFeedback}
-                                                                            </p>
-                                                                        )}
+                                                                    {renderCommentReportAction(comment)}
                                                             </div>
                                                         </div>
                                                     )
@@ -1557,6 +1482,142 @@ export function PublicFeed({
                     );
                 })}
             </div>
+
+            {reportingCommentId !== null &&
+                createPortal(
+                    <div
+                        className="fixed inset-0 z-[150] flex items-center justify-center bg-black/60 backdrop-blur-sm"
+                        style={{
+                            paddingTop: 'max(16px, env(safe-area-inset-top))',
+                            paddingBottom: 'max(16px, env(safe-area-inset-bottom))',
+                            paddingLeft: '16px',
+                            paddingRight: '16px'
+                        }}
+                    >
+                        <section
+                            role="dialog"
+                            aria-modal="true"
+                            aria-labelledby="comment-report-title"
+                            className={`w-full max-w-sm max-h-full overflow-y-auto rounded-3xl border p-5 shadow-2xl ${
+                                isDark
+                                    ? 'border-slate-700 bg-slate-900 text-slate-100'
+                                    : 'border-slate-200 bg-white text-slate-800'
+                            }`}
+                        >
+                            <div className="flex items-center gap-3">
+                                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-teal-500/15 text-teal-500">
+                                    <Flag className="h-5 w-5" />
+                                </div>
+
+                                <h2
+                                    id="comment-report-title"
+                                    className="flex-1 text-lg font-bold"
+                                >
+                                    Report comment
+                                </h2>
+
+                                <button
+                                    type="button"
+                                    aria-label="Close report"
+                                    disabled={submittingCommentReport}
+                                    onClick={resetCommentReport}
+                                    className="rounded-xl p-2 text-slate-500 disabled:opacity-50"
+                                >
+                                    <X className="h-5 w-5" />
+                                </button>
+                            </div>
+
+                            <p className="mt-3 text-sm text-slate-500">
+                                Help us keep Picability a safe community.
+                            </p>
+
+                            <fieldset
+                                disabled={submittingCommentReport}
+                                className="mt-5 space-y-2"
+                            >
+                                <legend className="mb-2 text-sm font-semibold">
+                                    Why are you reporting this?
+                                </legend>
+
+                                {[
+                                    'Harassment',
+                                    'Inappropriate Content',
+                                    'Spam',
+                                    'Impersonation',
+                                    'Other'
+                                ].map(reason => (
+                                    <label
+                                        key={reason}
+                                        className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-3 text-sm font-medium transition-colors ${
+                                            commentReportReason === reason
+                                                ? 'border-teal-500 bg-teal-500/10'
+                                                : isDark
+                                                    ? 'border-slate-700 bg-slate-800'
+                                                    : 'border-slate-200 bg-slate-50'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="comment-report-reason"
+                                            value={reason}
+                                            checked={commentReportReason === reason}
+                                            onChange={() => setCommentReportReason(reason)}
+                                            className="h-4 w-4 accent-teal-600"
+                                        />
+                                        {reason}
+                                    </label>
+                                ))}
+                            </fieldset>
+
+                            <label className="mt-5 block text-sm font-medium">
+                                Additional details (optional)
+
+                                <textarea
+                                    value={commentReportDetails}
+                                    onChange={event =>
+                                        setCommentReportDetails(event.target.value)
+                                    }
+                                    maxLength={1000}
+                                    rows={3}
+                                    disabled={submittingCommentReport}
+                                    placeholder="Tell us more..."
+                                    className={`mt-2 w-full resize-none rounded-xl border p-3 text-base outline-none focus:ring-2 focus:ring-teal-500 ${
+                                        isDark
+                                            ? 'border-slate-700 bg-slate-800 text-slate-100'
+                                            : 'border-slate-200 bg-slate-50 text-slate-800'
+                                    }`}
+                                />
+                            </label>
+
+                            {commentReportFeedback && (
+                                <p role="alert" className="mt-3 text-sm text-amber-500">
+                                    {commentReportFeedback}
+                                </p>
+                            )}
+
+                            <button
+                                type="button"
+                                disabled={submittingCommentReport}
+                                onClick={() => void submitCommentReport()}
+                                className="mt-5 w-full rounded-xl bg-teal-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-500 disabled:opacity-50"
+                            >
+                                {submittingCommentReport
+                                    ? 'Submitting...'
+                                    : 'Submit report'}
+                            </button>
+
+                            <button
+                                type="button"
+                                disabled={submittingCommentReport}
+                                onClick={resetCommentReport}
+                                className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-medium text-slate-500 disabled:opacity-50"
+                            >
+                                Cancel
+                            </button>
+                        </section>
+                    </div>,
+                    document.body
+                )}
 
             {reactionModal &&
                 createPortal(
