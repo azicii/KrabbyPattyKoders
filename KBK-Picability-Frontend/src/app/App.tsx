@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef} from 'react';
-import { Capacitor } from '@capacitor/core';
 import { HabitSelector } from './components/HabitSelector.tsx';
 import { StreakTracker, Streak } from './components/StreakTracker.tsx';
 import { HabitConfig, HabitConfiguration } from './components/HabitConfig.tsx';
@@ -105,45 +104,74 @@ const getAuthHeaders = (token?: string) => ({
 
 
 export default function App() {
-    const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'failed'>(() =>
-        Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios'
-            ? 'connecting'
-            : 'connected'
-    );
+    // PICABILITY_UNIVERSAL_STARTUP_V1
+    const [connectionStatus, setConnectionStatus] = useState<'connecting' | 'connected' | 'failed'>('connecting');
     const connectionAttemptRef = useRef(0);
 
+    // PICABILITY_HEALTH_CHECK_V2
     const checkBackendConnection = async () => {
         const attempt = ++connectionAttemptRef.current;
         setConnectionStatus('connecting');
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 90000);
+        const deadline = Date.now() + 90000;
 
-        try {
-            await fetch(`${BASE_URL}/`, {
-                method: 'GET',
-                cache: 'no-store',
-                signal: controller.signal
-            });
+        while (
+            Date.now() < deadline &&
+            attempt === connectionAttemptRef.current
+        ) {
+            const controller = new AbortController();
 
-            if (attempt === connectionAttemptRef.current) {
-                setConnectionStatus('connected');
+            const timeout = setTimeout(
+                () => controller.abort(),
+                Math.min(20000, Math.max(1, deadline - Date.now()))
+            );
+
+            try {
+                const response = await fetch(`${BASE_URL}/api/health`, {
+                    method: 'GET',
+                    cache: 'no-store',
+                    signal: controller.signal
+                });
+
+                if (response.ok) {
+                    const data = await response.json();
+
+                    if (data.status === 'healthy') {
+                        if (attempt === connectionAttemptRef.current) {
+                            setConnectionStatus('connected');
+                        }
+
+                        return;
+                    }
+                }
+            } catch {
+                // The server may still be waking up.
+            } finally {
+                clearTimeout(timeout);
             }
-        } catch (error) {
-            console.error('Picability backend connection failed:', error);
 
-            if (attempt === connectionAttemptRef.current) {
-                setConnectionStatus('failed');
+            if (
+                attempt !== connectionAttemptRef.current ||
+                Date.now() >= deadline
+            ) {
+                break;
             }
-        } finally {
-            clearTimeout(timeout);
+
+            await new Promise<void>(resolve =>
+                setTimeout(
+                    resolve,
+                    Math.min(3000, Math.max(0, deadline - Date.now()))
+                )
+            );
+        }
+
+        if (attempt === connectionAttemptRef.current) {
+            setConnectionStatus('failed');
         }
     };
 
     useEffect(() => {
-        if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios') {
-            void checkBackendConnection();
-        }
+        void checkBackendConnection();
 
         return () => {
             connectionAttemptRef.current += 1;
