@@ -5,9 +5,14 @@ interface AuthScreenProps {
   isDark: boolean;
   onToggleDark: () => void;
   onSuccess: (userData: any, showOnboarding?: boolean) => void;
+  onSuspended: (data: {
+      statusToken: string;
+      suspensionEndsAt: string;
+      serverTimeUtc: string;
+  }) => void;
 }
 
-export function AuthScreen({ isDark, onToggleDark, onSuccess }: AuthScreenProps) {
+export function AuthScreen({ isDark, onToggleDark, onSuccess, onSuspended }: AuthScreenProps) {
   const [isLogin, setIsLogin] = useState(true);
   // PICABILITY_LEGAL_CONSENT_V1
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -120,6 +125,18 @@ export function AuthScreen({ isDark, onToggleDark, onSuccess }: AuthScreenProps)
       });
 
       const result = await response.json();
+
+      if (
+          isLogin &&
+          response.status === 403 &&
+          result.code === 'ACCOUNT_SUSPENDED' &&
+          typeof result.statusToken === 'string' &&
+          Number.isFinite(Date.parse(result.suspensionEndsAt)) &&
+          Number.isFinite(Date.parse(result.serverTimeUtc))
+      ) {
+          onSuspended(result);
+          return;
+      }
 
         if (response.ok) {
             setSuccess(

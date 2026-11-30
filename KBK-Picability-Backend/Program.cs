@@ -90,7 +90,26 @@ builder.Services.AddAuthentication(options =>
                 return;
             }
 
-            if (await users.IsLockedOutAsync(user))
+            // PICABILITY_SUSPENSION_SCOPE_V1
+            var isStatusEndpoint =
+                HttpMethods.IsGet(context.HttpContext.Request.Method) &&
+                string.Equals(
+                    context.HttpContext.Request.Path.Value,
+                    "/api/auth/account-status",
+                    StringComparison.OrdinalIgnoreCase
+                );
+
+            var suspensionOnly =
+                context.Principal?.FindFirst("picability_scope")?.Value
+                    == "suspension_status";
+
+            if (suspensionOnly && !isStatusEndpoint)
+            {
+                context.Fail("Restricted suspension session.");
+                return;
+            }
+
+            if (await users.IsLockedOutAsync(user) && !isStatusEndpoint)
             {
                 context.Fail("Account is suspended.");
                 return;

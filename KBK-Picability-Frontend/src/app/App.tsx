@@ -3,6 +3,8 @@ import { HabitSelector } from './components/HabitSelector.tsx';
 import { StreakTracker, Streak } from './components/StreakTracker.tsx';
 import { HabitConfig, HabitConfiguration } from './components/HabitConfig.tsx';
 import { AuthScreen } from './components/AuthScreen';
+import { SuspensionScreen } from './components/SuspensionScreen';
+import type { SuspensionInfo } from './components/SuspensionScreen';
 import ModerationDashboard from './components/ModerationDashboard';
 import { UserSearch, User } from './components/UserSearch.tsx';
 import { FriendsList, PendingRequest } from './components/FriendList.tsx';
@@ -181,6 +183,210 @@ export default function App() {
         const savedUser = localStorage.getItem('picabilityUser');
         return savedUser ? JSON.parse(savedUser) : null;
     });
+    // PICABILITY_SUSPENSION_INTEGRATION_V1
+    const [restrictedToken, setRestrictedToken] = useState<string | null>(
+        () => localStorage.getItem('picabilitySuspensionToken')
+    );
+
+    const [suspension, setSuspension] =
+        useState<SuspensionInfo | null>(null);
+
+    const [accountStatusVerified, setAccountStatusVerified] =
+        useState(false);
+
+    const [checkingAccountStatus, setCheckingAccountStatus] =
+        useState(false);
+
+    const [accountStatusError, setAccountStatusError] =
+        useState('');
+
+    const statusAttemptRef = useRef(0);
+    const statusBusyRef = useRef(false);
+
+    const accountStatusToken =
+        restrictedToken || user?.token || null;
+
+    const clearSuspensionSession = () => {
+        statusAttemptRef.current += 1;
+        statusBusyRef.current = false;
+
+        localStorage.removeItem('picabilitySuspensionToken');
+        localStorage.removeItem('picabilityUser');
+
+        setRestrictedToken(null);
+        setSuspension(null);
+        setUser(null);
+        setCheckingAccountStatus(false);
+        setAccountStatusVerified(false);
+        setAccountStatusError('');
+        setCurrentScreen('tracker');
+        setMobileTab('tracker');
+        setOpenProfileUserName(null);
+        setStreaks([]);
+        setStreakInvites([]);
+        setSentStreakRequests([]);
+        setPendingFriendRequestCount(0);
+        setUnreadContent([]);
+        setPublicFeed([]);
+    };
+
+    const handleSuspendedLogin = (data: {
+        statusToken: string;
+        suspensionEndsAt: string;
+        serverTimeUtc: string;
+    }) => {
+        clearSuspensionSession();
+
+        localStorage.setItem(
+            'picabilitySuspensionToken',
+            data.statusToken
+        );
+
+        setRestrictedToken(data.statusToken);
+
+        setSuspension({
+            suspensionEndsAt: data.suspensionEndsAt,
+            serverTimeUtc: data.serverTimeUtc
+        });
+
+        setAccountStatusVerified(true);
+    };
+
+    const checkAccountStatus = async () => {
+        if (!accountStatusToken || statusBusyRef.current)
+            return;
+
+        statusBusyRef.current = true;
+
+        const attempt = ++statusAttemptRef.current;
+
+        setCheckingAccountStatus(true);
+        setAccountStatusError('');
+
+        const controller = new AbortController();
+
+        const timeout = window.setTimeout(
+            () => controller.abort(),
+            20000
+        );
+
+        try {
+            const response = await fetch(
+                `${BASE_URL}/api/auth/account-status`,
+                {
+                    headers: getAuthHeaders(accountStatusToken),
+                    cache: 'no-store',
+                    signal: controller.signal
+                }
+            );
+
+            if (attempt !== statusAttemptRef.current)
+                return;
+
+            if (response.status === 401) {
+                clearSuspensionSession();
+                return;
+            }
+
+            if (!response.ok)
+                throw new Error('Account status unavailable.');
+
+            const data = await response.json();
+
+            if (attempt !== statusAttemptRef.current)
+                return;
+
+            if (typeof data.suspended !== 'boolean')
+                throw new Error('Invalid account status.');
+
+            if (data.suspended) {
+                if (
+                    !Number.isFinite(Date.parse(data.suspensionEndsAt)) ||
+                    !Number.isFinite(Date.parse(data.serverTimeUtc))
+                ) {
+                    throw new Error('Invalid suspension expiration.');
+                }
+
+                setSuspension({
+                    suspensionEndsAt: data.suspensionEndsAt,
+                    serverTimeUtc: data.serverTimeUtc
+                });
+
+                setOpenProfileUserName(null);
+                setCurrentScreen('tracker');
+                setMobileTab('tracker');
+
+            } else if (restrictedToken || data.requiresLogin) {
+                clearSuspensionSession();
+                return;
+
+            } else {
+                setSuspension(null);
+            }
+
+            setAccountStatusVerified(true);
+
+        } catch {
+            if (attempt === statusAttemptRef.current) {
+                setAccountStatusError(
+                    'Unable to verify account status. Please try again.'
+                );
+            }
+
+        } finally {
+            window.clearTimeout(timeout);
+
+            if (attempt === statusAttemptRef.current) {
+                statusBusyRef.current = false;
+                setCheckingAccountStatus(false);
+            }
+        }
+    };
+
+    useEffect(() => {
+        if (
+            !accountStatusToken ||
+            connectionStatus !== 'connected'
+        ) return;
+
+        void checkAccountStatus();
+
+        const timer = window.setInterval(
+            () => void checkAccountStatus(),
+            30000
+        );
+
+        const handleForeground = () => {
+            if (document.visibilityState === 'visible')
+                void checkAccountStatus();
+        };
+
+        document.addEventListener(
+            'visibilitychange',
+            handleForeground
+        );
+
+        window.addEventListener('focus', handleForeground);
+
+        return () => {
+            window.clearInterval(timer);
+
+            document.removeEventListener(
+                'visibilitychange',
+                handleForeground
+            );
+
+            window.removeEventListener(
+                'focus',
+                handleForeground
+            );
+
+            statusAttemptRef.current += 1;
+            statusBusyRef.current = false;
+        };
+
+    }, [accountStatusToken, connectionStatus]);
+
     const [currentScreen, setCurrentScreen] = useState<Screen>('tracker');
     const [isDark, setIsDark] = useState(true);
     const [picabilityAccentColor] = useState(() => {
@@ -1126,7 +1332,7 @@ export default function App() {
     };
 
     useEffect(() => {
-        if (user && connectionStatus === 'connected') {
+        if (user && connectionStatus === 'connected' && accountStatusVerified && !suspension && !restrictedToken) {
             fetchStreaks();
             fetchStreakInvites();
             fetchSentStreakRequests();
@@ -1134,7 +1340,7 @@ export default function App() {
             fetchUnreadContent();
             fetchPublicFeed();
         }
-    }, [user, connectionStatus]);
+    }, [user, connectionStatus, accountStatusVerified, suspension !== null, restrictedToken]);
 
     useEffect(() => {
         if (!user || !('serviceWorker' in navigator)) return;
@@ -1575,6 +1781,14 @@ export default function App() {
     };
 
     const handleAuthSuccess = (userData: AuthUser, showOnboarding = false) => {
+        statusAttemptRef.current += 1;
+        statusBusyRef.current = false;
+        localStorage.removeItem('picabilitySuspensionToken');
+        setRestrictedToken(null);
+        setSuspension(null);
+        setAccountStatusError('');
+        setCheckingAccountStatus(false);
+        setAccountStatusVerified(false);
         localStorage.setItem('picabilityUser', JSON.stringify(userData));
         setUser(userData);
 
@@ -2198,6 +2412,61 @@ export default function App() {
             </div>
         );
     }
+    if (suspension && accountStatusToken) {
+        return (
+            <SuspensionScreen
+                suspension={suspension}
+                isDark={isDark}
+                checking={checkingAccountStatus}
+                error={accountStatusError}
+                onCheckStatus={() => void checkAccountStatus()}
+                onLogout={clearSuspensionSession}
+            />
+        );
+    }
+
+    if (
+        accountStatusToken &&
+        (!accountStatusVerified || restrictedToken)
+    ) {
+        return (
+            <main
+                className={`min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center ${
+                    isDark
+                        ? 'bg-slate-950 text-slate-100'
+                        : 'bg-slate-50 text-slate-900'
+                }`}
+            >
+                <h1 className="text-xl font-semibold mb-3">
+                    Checking account status...
+                </h1>
+
+                {accountStatusError && (
+                    <>
+                        <p className="text-sm mb-4">
+                            {accountStatusError}
+                        </p>
+
+                        <button
+                            onClick={() => void checkAccountStatus()}
+                            disabled={checkingAccountStatus}
+                            className="bg-sky-600 text-white rounded-xl px-5 py-3"
+                        >
+                            Try again
+                        </button>
+                    </>
+                )}
+
+                <button
+                    onClick={clearSuspensionSession}
+                    className="mt-6 text-sm text-rose-500"
+                >
+                    Log out
+                </button>
+            </main>
+        );
+    }
+
     if (!user) {
         return (
             <>
@@ -2218,6 +2487,7 @@ export default function App() {
                         onSuccess={
                             handleAuthSuccess
                         }
+                        onSuspended={handleSuspendedLogin}
                     />
                 </PicabilityPageShell>
 

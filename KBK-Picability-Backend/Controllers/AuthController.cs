@@ -19,13 +19,14 @@ namespace Picability.Controllers
 
         private readonly IConfiguration _configuration;
 
-        private string GenerateJwtToken(ApplicationUser user)
+        private string GenerateJwtToken(ApplicationUser user, bool suspensionOnly = false)
         {
             var claims = new[]
             {
                 new Claim(ClaimTypes.NameIdentifier, user.Id),
                 new Claim(ClaimTypes.Name, user.UserName ?? ""),
-                new Claim(ClaimTypes.Email, user.Email ?? "")
+                new Claim(ClaimTypes.Email, user.Email ?? ""),
+                new Claim("picability_scope", suspensionOnly ? "suspension_status" : "full")
             };
 
             var key = new SymmetricSecurityKey(
@@ -53,6 +54,38 @@ namespace Picability.Controllers
             _userManager = userManager;
             _signInManager = signInManager;
             _configuration = configuration;
+        }
+
+        // PICABILITY_ACCOUNT_STATUS_V1
+        [Microsoft.AspNetCore.Authorization.Authorize]
+        [HttpGet("account-status")]
+        public async Task<IActionResult> GetAccountStatus()
+        {
+            Response.Headers["Cache-Control"] = "no-store";
+
+            var userId = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var user = await _userManager.FindByIdAsync(userId);
+
+            if (user == null)
+                return Unauthorized();
+
+            var suspended = await _userManager.IsLockedOutAsync(user);
+
+            return Ok(new
+            {
+                suspended,
+                suspensionEndsAt = suspended
+                    ? await _userManager.GetLockoutEndDateAsync(user)
+                    : null,
+                serverTimeUtc = DateTimeOffset.UtcNow,
+                requiresLogin =
+                    User.FindFirst("picability_scope")?.Value
+                        == "suspension_status"
+            });
         }
 
         [HttpPost("register")]
@@ -199,6 +232,36 @@ namespace Picability.Controllers
             }
 
             // Check the password against the hashed version in the DB
+            // PICABILITY_SUSPENDED_LOGIN_V1
+            if (await _userManager.IsLockedOutAsync(user))
+            {
+                var passwordValid =
+                    await _userManager.CheckPasswordAsync(
+                        user,
+                        model.Password
+                    );
+
+                if (!passwordValid)
+                {
+                    return Unauthorized(new
+                    {
+                        message = "Invalid email/username or password"
+                    });
+                }
+
+                var suspensionEndsAt =
+                    await _userManager.GetLockoutEndDateAsync(user);
+
+                return StatusCode(403, new
+                {
+                    code = "ACCOUNT_SUSPENDED",
+                    statusToken = GenerateJwtToken(user, true),
+                    message = "Your account is temporarily suspended.",
+                    suspensionEndsAt,
+                    serverTimeUtc = DateTimeOffset.UtcNow
+                });
+            }
+
             var result = await _signInManager.CheckPasswordSignInAsync(user, model.Password, false);
 
             if (result.Succeeded)
