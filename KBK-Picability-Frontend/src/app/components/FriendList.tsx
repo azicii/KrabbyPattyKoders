@@ -1,5 +1,6 @@
 import { ArrowLeft, Sun, Moon, UserPlus, Zap, Clock, Check, X, Loader2, Trash2, CheckCircle2, ShieldBan, Flame, UserMinus } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { User } from './UserSearch.tsx';
 
 export interface PendingRequest {
@@ -28,6 +29,7 @@ interface FriendsListProps {
   currentUserId: string; // From App.tsx
   refreshKey: number;
   multiSelectMode?: boolean;
+  showGroupSelectionPanel?: boolean;
   singleSelectMode?: boolean;
   selectedFriendIds?: string[];
   onToggleFriendSelection?: (friend: User) => void;
@@ -48,6 +50,7 @@ export function FriendsList({
     currentUserId,
     refreshKey,
     multiSelectMode = false,
+    showGroupSelectionPanel = true,
     singleSelectMode = false,
     selectedFriendIds = [],
     onOpenProfile,
@@ -355,46 +358,6 @@ Continue?`
         <button onClick={onToggleDark} className={`p-3 rounded-2xl ${isDark ? 'bg-slate-800' : 'bg-white shadow-sm'}`}>{isDark ? <Sun className="text-amber-400" /> : <Moon className="text-slate-600" />}</button>
           </div>
 
-          {multiSelectMode && (
-              <div className="max-w-2xl mx-auto mb-6">
-                  <div
-                      className={`p-5 rounded-3xl border ${isDark
-                              ? 'bg-teal-500/10 border-teal-500/20'
-                              : 'bg-teal-50 border-teal-200'
-                          }`}
-                  >
-                      <div className="flex items-center justify-between gap-4">
-                          <div>
-                              <h2
-                                  className={`font-semibold ${isDark
-                                          ? 'text-slate-100'
-                                          : 'text-slate-800'
-                                      }`}
-                              >
-                                  Select group participants
-                              </h2>
-
-                              <p className="text-sm text-slate-500 mt-1">
-                                  {selectedFriendIds.length} selected
-                              </p>
-                          </div>
-
-                          <button
-                              type="button"
-                              onClick={onFinishMultiSelect}
-                              disabled={selectedFriendIds.length < 2}
-                              className={`px-5 py-3 rounded-2xl font-semibold transition-all ${selectedFriendIds.length >= 2
-                                      ? 'bg-teal-600 text-white hover:bg-teal-500'
-                                      : 'bg-slate-700 text-slate-500 cursor-not-allowed'
-                                  }`}
-                          >
-                              Done
-                          </button>
-                      </div>
-                  </div>
-              </div>
-          )}
-
       <div className="max-w-2xl mx-auto space-y-6">
         {/* Find Friends Button */}
         <button onClick={onFindFriends} className={`w-full flex items-center justify-center gap-3 p-5 rounded-3xl font-semibold transition-all ${isDark ? 'bg-slate-800/50 text-slate-100 hover:bg-slate-800' : 'bg-white text-slate-800 hover:bg-slate-50 shadow-sm'}`}>
@@ -637,6 +600,67 @@ Continue?`
           )}
         </div>
       </div>
+
+      {/* PICABILITY_GROUP_SELECTION_BOTTOM_V1 */}
+      {multiSelectMode && showGroupSelectionPanel && (
+        <>
+          <div
+            className="picability-group-selection-spacer"
+            aria-hidden="true"
+          />
+
+          {createPortal(
+            <div className="picability-group-selection-dock">
+              <div
+                className={`mx-auto max-w-2xl flex items-center justify-between gap-3 rounded-3xl border px-4 py-3 shadow-xl ${
+                  isDark
+                    ? 'bg-slate-900 border-teal-500/30'
+                    : 'bg-white border-teal-200'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <h2
+                    className={`text-sm font-semibold ${
+                      isDark
+                        ? 'text-slate-100'
+                        : 'text-slate-800'
+                    }`}
+                  >
+                    Select group participants
+                  </h2>
+
+                  <p
+                    aria-live="polite"
+                    className={`mt-1 text-sm ${
+                      isDark
+                        ? 'text-slate-400'
+                        : 'text-slate-500'
+                    }`}
+                  >
+                    {selectedFriendIds.length} selected
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onFinishMultiSelect}
+                  disabled={selectedFriendIds.length < 2}
+                  className={`shrink-0 min-h-11 rounded-2xl px-5 py-3 font-semibold transition-all ${
+                    selectedFriendIds.length >= 2
+                      ? 'bg-teal-600 text-white hover:bg-teal-500'
+                      : isDark
+                        ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+                        : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  Done
+                </button>
+              </div>
+            </div>,
+            document.body
+          )}
+        </>
+      )}
     </div>
   );
 }

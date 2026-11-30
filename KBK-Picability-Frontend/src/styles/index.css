@@ -83,3 +83,34 @@
     font-size: max(16px, 1em) !important;
   }
 }
+
+
+/* PICABILITY_GROUP_SELECTION_BOTTOM_V1 */
+.picability-group-selection-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 88px);
+  padding: 0 24px;
+  z-index: 45;
+  pointer-events: none;
+}
+
+.picability-group-selection-dock > div {
+  pointer-events: auto;
+}
+
+.picability-group-selection-spacer {
+  height: calc(env(safe-area-inset-bottom, 0px) + 200px);
+  flex-shrink: 0;
+}
+
+@media (min-width: 768px) {
+  .picability-group-selection-dock {
+    bottom: 24px;
+  }
+
+  .picability-group-selection-spacer {
+    height: 120px;
+  }
+}

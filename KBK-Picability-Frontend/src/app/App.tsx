@@ -2615,6 +2615,7 @@ export default function App() {
                                 }}
                                     refreshKey={friendsRefreshKey}
                                     multiSelectMode={isSelectingGroupFriends}
+                                    showGroupSelectionPanel={mobileTab === 'friends'}
 
                                     selectedFriendIds={
                                         selectedGroupFriends.map(
