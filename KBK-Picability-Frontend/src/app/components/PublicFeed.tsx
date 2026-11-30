@@ -2,6 +2,7 @@ import {
     ArrowLeft,
     CalendarDays,
     Flag,
+    MoreHorizontal,
     MessageCircle,
     Send,
     Users,
@@ -412,6 +413,36 @@ export function PublicFeed({
 
     const [lastReportedCommentId, setLastReportedCommentId] =
         useState<number | null>(null);
+    const [openCommentMenuId, setOpenCommentMenuId] =
+        useState<number | null>(null);
+
+    useEffect(() => {
+        if (openCommentMenuId === null) return;
+
+        const closeMenu = (event: PointerEvent) => {
+            if (
+                event.target instanceof Element &&
+                event.target.closest('[data-comment-options]')
+            ) return;
+
+            setOpenCommentMenuId(null);
+        };
+
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setOpenCommentMenuId(null);
+            }
+        };
+
+        document.addEventListener('pointerdown', closeMenu);
+        document.addEventListener('keydown', closeOnEscape);
+
+        return () => {
+            document.removeEventListener('pointerdown', closeMenu);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [openCommentMenuId]);
+
     // COMMENT_REPORT_STATE
     const [reportingCommentId, setReportingCommentId] =
         useState<number | null>(null);
@@ -607,7 +638,7 @@ export function PublicFeed({
         setCommentReportDetails('');
         setCommentReportFeedback('');
     };
-    // PICABILITY_COMMENT_REPORT_MODAL_V2
+    // PICABILITY_COMMENT_OPTIONS_V3
     const renderCommentReportAction = (comment: PublicFeedComment) => {
         let currentUserId = '';
 
@@ -626,33 +657,68 @@ export function PublicFeed({
 
         if (lastReportedCommentId === comment.id) {
             return (
-                <p role="status" className="mt-1 text-xs font-medium text-emerald-500">
+                <span
+                    role="status"
+                    className="text-xs font-medium text-emerald-500"
+                >
                     Report submitted
-                </p>
+                </span>
             );
         }
 
         return (
-            <button
-                type="button"
-                aria-label="Report comment"
-                disabled={submittingCommentReport}
-                onClick={event => {
-                    event.stopPropagation();
-                    setReportingCommentId(comment.id);
-                    setCommentReportReason('Harassment');
-                    setCommentReportDetails('');
-                    setCommentReportFeedback('');
-                }}
-                className={`mt-1 inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium transition-colors disabled:opacity-50 ${
-                    isDark
-                        ? 'text-slate-400 hover:bg-slate-700 hover:text-amber-400'
-                        : 'text-slate-500 hover:bg-slate-200 hover:text-amber-700'
-                }`}
+            <div
+                data-comment-options
+                className="relative shrink-0"
             >
-                <Flag className="h-3.5 w-3.5" />
-                Report
-            </button>
+                <button
+                    type="button"
+                    aria-label="Comment options"
+                    aria-expanded={openCommentMenuId === comment.id}
+                    disabled={submittingCommentReport}
+                    onClick={event => {
+                        event.stopPropagation();
+                        setOpenCommentMenuId(current =>
+                            current === comment.id
+                                ? null
+                                : comment.id
+                        );
+                    }}
+                    className={`flex h-10 w-10 items-center justify-center rounded-xl transition-colors ${
+                        isDark
+                            ? 'text-slate-400 hover:bg-slate-700'
+                            : 'text-slate-500 hover:bg-slate-200'
+                    }`}
+                >
+                    <MoreHorizontal className="h-5 w-5" />
+                </button>
+
+                {openCommentMenuId === comment.id && (
+                    <div
+                        className={`absolute right-0 top-full z-30 mt-1 min-w-[160px] rounded-xl border p-1 shadow-xl ${
+                            isDark
+                                ? 'border-slate-700 bg-slate-900'
+                                : 'border-slate-200 bg-white'
+                        }`}
+                    >
+                        <button
+                            type="button"
+                            onClick={event => {
+                                event.stopPropagation();
+                                setOpenCommentMenuId(null);
+                                setReportingCommentId(comment.id);
+                                setCommentReportReason('Harassment');
+                                setCommentReportDetails('');
+                                setCommentReportFeedback('');
+                            }}
+                            className="flex min-h-11 w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-rose-500 hover:bg-rose-500/10"
+                        >
+                            <Flag className="h-4 w-4" />
+                            Report comment
+                        </button>
+                    </div>
+                )}
+            </div>
         );
     };
 
@@ -660,6 +726,7 @@ export function PublicFeed({
         item: PublicFeedItem
     ) => {
         if (submittingCommentReport) return;
+        setOpenCommentMenuId(null);
         resetCommentReport();
         if (
             expandedCommentsStreakId ===
@@ -1341,8 +1408,10 @@ export function PublicFeed({
                                                         .text
                                                 }
                                             </span>
+                                            <div className="ml-auto shrink-0">
+                                                {renderCommentReportAction(item.previewComment)}
+                                            </div>
                                         </div>
-                                        {renderCommentReportAction(item.previewComment)}
                                     </div>
                                 )}
 
@@ -1414,6 +1483,9 @@ export function PublicFeed({
                                                                             }
                                                                         )}
                                                                     </span>
+                                                                    <div className="ml-auto shrink-0">
+                                                                        {renderCommentReportAction(comment)}
+                                                                    </div>
                                                                 </div>
 
                                                                 <p
@@ -1426,7 +1498,6 @@ export function PublicFeed({
                                                                         comment.text
                                                                     }
                                                                 </p>
-                                                                    {renderCommentReportAction(comment)}
                                                             </div>
                                                         </div>
                                                     )
@@ -1449,7 +1520,7 @@ export function PublicFeed({
                                                 maxLength={500}
                                                 rows={1}
                                                 placeholder="Add a comment..."
-                                                className={`min-h-11 max-h-32 flex-1 resize-y rounded-2xl px-4 py-3 text-sm outline-none transition-all focus:ring-2 focus:ring-teal-500 ${isDark
+                                                className={`min-h-11 max-h-32 min-w-0 flex-1 resize-y rounded-2xl px-4 py-3 text-base outline-none transition-all focus:ring-2 focus:ring-teal-500 ${isDark
                                                         ? 'bg-slate-800 text-slate-100 placeholder:text-slate-500'
                                                         : 'bg-white text-slate-800 placeholder:text-slate-400'
                                                     }`}
