@@ -201,92 +201,103 @@ export function UserProfileModal({
         return null;
     }
 
+    // PICABILITY_PROFILE_FRIEND_REQUEST_V2
     const sendFriendRequest = async () => {
-        if (
-            !profile ||
-            sendingFriendRequest
-        ) {
-            return;
-        }
+        if (!profile || sendingFriendRequest) return;
 
         const token = getToken();
 
         if (!token) {
+            setError('Please sign in again.');
             return;
         }
 
+        const receiverId = profile.id;
+
+        if (!receiverId) {
+            setError('Unable to identify this user.');
+            return;
+        }
+
+        setSendingFriendRequest(true);
+        setError('');
+
         try {
-            setSendingFriendRequest(true);
-
-            const response =
-                await fetch(
-                    `${BASE_URL}/api/FriendRequests`,
-                    {
-                        method: 'POST',
-
-                        headers: {
-                            'Content-Type':
-                                'application/json',
-
-                            Authorization:
-                                `Bearer ${token}`
-                        },
-
-                        body: JSON.stringify({
-                            receiverId:
-                                profile.id
-                        })
-                    }
-                );
-
-            const contentType =
-                response.headers.get(
-                    'content-type'
-                );
-
-            const result =
-                contentType?.includes(
-                    'application/json'
-                )
-                    ? await response.json()
-                    : await response.text();
+            const response = await fetch(
+                `${BASE_URL}/api/FriendRequests`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify({ receiverId })
+                }
+            );
 
             if (!response.ok) {
-                const message =
-                    typeof result ===
-                        'string'
-                        ? result
-                        : result.message ??
-                        'Could not send friend request.';
+                const raw = await response.text();
+
+                let message =
+                    `Could not send friend request (${response.status}).`;
+
+                if (response.status === 401) {
+                    message = 'Please sign in again.';
+                } else if (response.status === 403) {
+                    message = 'You cannot send this friend request.';
+                } else if (response.status >= 500) {
+                    message = 'The server could not complete the request. Please try again.';
+                } else if (raw.trim()) {
+                    try {
+                        const result = JSON.parse(raw);
+
+                        if (typeof result === 'string') {
+                            message = result;
+                        } else if (typeof result?.message === 'string') {
+                            message = result.message;
+                        } else if (typeof result?.title === 'string') {
+                            message = result.title;
+                        }
+                    } catch {
+                        if (
+                            raw.length <= 300 &&
+                            !raw.trim().startsWith('<')
+                        ) {
+                            message = raw;
+                        }
+                    }
+                }
 
                 setError(message);
                 return;
             }
 
+            // Successful requests do not require response-body parsing.
             setProfile(current =>
-                current
+                current?.id === receiverId
                     ? {
                         ...current,
-                        relationshipStatus:
-                            'RequestSent'
+                        relationshipStatus: 'RequestSent'
                     }
                     : current
             );
 
-            onFriendRequestSent?.();
+            try {
+                onFriendRequestSent?.();
+            } catch (refreshError) {
+                console.error(
+                    'Friend request refresh failed:',
+                    refreshError
+                );
+            }
         } catch (err) {
-            console.error(
-                'Friend request failed:',
-                err
-            );
+            console.error('Friend request failed:', err);
 
             setError(
-                'Network error while sending friend request.'
+                'Unable to confirm the friend request. Please check your connection and try again.'
             );
         } finally {
-            setSendingFriendRequest(
-                false
-            );
+            setSendingFriendRequest(false);
         }
     };
 

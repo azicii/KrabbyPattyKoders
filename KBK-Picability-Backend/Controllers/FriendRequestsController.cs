@@ -15,13 +15,16 @@ namespace Picability.Controllers
     public class FriendRequestsController : ControllerBase
     {
         private readonly ApplicationDbContext _context;
+        private readonly ILogger<FriendRequestsController> _logger;
         private readonly PushNotificationService _pushNotificationService;
 
         public FriendRequestsController(
             ApplicationDbContext context,
-            PushNotificationService pushNotificationService)
+            PushNotificationService pushNotificationService,
+            ILogger<FriendRequestsController> logger)
         {
             _context = context;
+            _logger = logger;
             _pushNotificationService = pushNotificationService;
         }
 
@@ -49,13 +52,43 @@ namespace Picability.Controllers
             if (blocked)
                 return NotFound(new { message = "User not found." });
 
-            bool duplicatePending = await _context.FriendRequests.AnyAsync(fr =>
-                fr.SenderId == currentUserId &&
-                fr.ReceiverId == dto.ReceiverId &&
+            // PICABILITY_FRIEND_REQUEST_RELIABILITY_V1
+            if (string.IsNullOrWhiteSpace(dto.ReceiverId))
+                return BadRequest(new { message = "Invalid recipient." });
+
+            bool recipientExists = await _context.Users.AnyAsync(
+                u => u.Id == dto.ReceiverId);
+
+            if (!recipientExists)
+                return NotFound(new { message = "User not found." });
+
+            var existingRequest = await _context.FriendRequests
+                .AsNoTracking()
+                .FirstOrDefaultAsync(fr =>
+                    fr.SenderId == currentUserId &&
+                    fr.ReceiverId == dto.ReceiverId &&
+                    fr.Status == "Pending");
+
+            if (existingRequest != null)
+                return Ok(new
+                {
+                    existingRequest.Id,
+                    existingRequest.SenderId,
+                    existingRequest.ReceiverId,
+                    existingRequest.Status,
+                    existingRequest.CreatedAt
+                });
+
+            bool incomingPending = await _context.FriendRequests.AnyAsync(fr =>
+                fr.SenderId == dto.ReceiverId &&
+                fr.ReceiverId == currentUserId &&
                 fr.Status == "Pending");
 
-            if (duplicatePending)
-                return BadRequest("A pending friend request already exists.");
+            if (incomingPending)
+                return Conflict(new
+                {
+                    message = "This user already sent you a friend request. Accept it from your Friends page."
+                });
 
             bool alreadyFriends = await _context.Friends.AnyAsync(f =>
                 f.UserId == currentUserId &&
@@ -74,17 +107,36 @@ namespace Picability.Controllers
             _context.FriendRequests.Add(request);
             await _context.SaveChangesAsync();
 
-            var senderName = await _context.Users
-                .Where(u => u.Id == currentUserId)
-                .Select(u => u.UserName)
-                .FirstOrDefaultAsync();
+            // A notification failure must not invalidate a saved request.
+            try
+            {
+                var senderName = await _context.Users
+                    .Where(u => u.Id == currentUserId)
+                    .Select(u => u.UserName)
+                    .FirstOrDefaultAsync();
 
-            await _pushNotificationService.NotifyFriendRequestAsync(
-                dto.ReceiverId,
-                senderName ?? "Someone"
-            );
+                await _pushNotificationService.NotifyFriendRequestAsync(
+                    dto.ReceiverId,
+                    senderName ?? "Someone"
+                );
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(
+                    ex,
+                    "Push notification failed for saved friend request {RequestId}",
+                    request.Id);
+            }
 
-            return Ok(request);
+            // Return scalar fields rather than an EF navigation graph.
+            return Ok(new
+            {
+                request.Id,
+                request.SenderId,
+                request.ReceiverId,
+                request.Status,
+                request.CreatedAt
+            });
         }
 
         [HttpGet]
