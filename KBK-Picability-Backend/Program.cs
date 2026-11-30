@@ -225,4 +225,15 @@ app.UseAuthorization();
 
 app.MapControllers();
 
+// PICABILITY_HEALTH_ENDPOINT_V1
+app.MapGet("/api/health", (HttpContext context) =>
+{
+    context.Response.Headers["Cache-Control"] = "no-store";
+
+    return Results.Ok(new
+    {
+        status = "healthy"
+    });
+}).AllowAnonymous();
+
 app.Run();
