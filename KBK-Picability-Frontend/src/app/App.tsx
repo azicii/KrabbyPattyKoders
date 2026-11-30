@@ -2360,7 +2360,26 @@ export default function App() {
         }
     };
 
-    if (connectionStatus !== 'connected') {
+    // PICABILITY_UNIFIED_LOADING_V1
+    const awaitingAccountVerification = Boolean(
+        accountStatusToken &&
+        !suspension &&
+        (!accountStatusVerified || restrictedToken)
+    );
+
+    const startupFailed =
+        connectionStatus === 'failed' ||
+        (
+            connectionStatus === 'connected' &&
+            awaitingAccountVerification &&
+            Boolean(accountStatusError) &&
+            !checkingAccountStatus
+        );
+
+    if (
+        connectionStatus !== 'connected' ||
+        awaitingAccountVerification
+    ) {
         return (
             <div
                 className="min-h-screen flex flex-col items-center justify-center px-6 text-center"
@@ -2378,7 +2397,7 @@ export default function App() {
                     Picability
                 </div>
 
-                {connectionStatus === 'connecting' ? (
+                {!startupFailed ? (
                     <>
                         <div
                             className="h-12 w-12 rounded-full border-4 border-slate-600 border-t-sky-400 animate-spin mb-6"
@@ -2398,15 +2417,33 @@ export default function App() {
                             Unable to connect
                         </h2>
                         <p className="text-sm text-slate-400 max-w-xs mb-6">
-                            Please check your internet connection and try again.
+                            {connectionStatus === 'failed'
+                                ? 'Please check your internet connection and try again.'
+                                : accountStatusError}
                         </p>
                         <button
                             type="button"
-                            onClick={() => void checkBackendConnection()}
+                            onClick={() => {
+                                if (connectionStatus !== 'connected') {
+                                    void checkBackendConnection();
+                                } else {
+                                    void checkAccountStatus();
+                                }
+                            }}
                             className="rounded-xl bg-sky-500 px-6 py-3 font-semibold text-white"
                         >
                             Retry Connection
                         </button>
+
+                        {accountStatusToken && (
+                            <button
+                                type="button"
+                                onClick={clearSuspensionSession}
+                                className="mt-6 text-sm text-rose-400"
+                            >
+                                Log out
+                            </button>
+                        )}
                     </>
                 )}
             </div>
@@ -2422,48 +2459,6 @@ export default function App() {
                 onCheckStatus={() => void checkAccountStatus()}
                 onLogout={clearSuspensionSession}
             />
-        );
-    }
-
-    if (
-        accountStatusToken &&
-        (!accountStatusVerified || restrictedToken)
-    ) {
-        return (
-            <main
-                className={`min-h-[100dvh] flex flex-col items-center justify-center p-6 text-center ${
-                    isDark
-                        ? 'bg-slate-950 text-slate-100'
-                        : 'bg-slate-50 text-slate-900'
-                }`}
-            >
-                <h1 className="text-xl font-semibold mb-3">
-                    Checking account status...
-                </h1>
-
-                {accountStatusError && (
-                    <>
-                        <p className="text-sm mb-4">
-                            {accountStatusError}
-                        </p>
-
-                        <button
-                            onClick={() => void checkAccountStatus()}
-                            disabled={checkingAccountStatus}
-                            className="bg-sky-600 text-white rounded-xl px-5 py-3"
-                        >
-                            Try again
-                        </button>
-                    </>
-                )}
-
-                <button
-                    onClick={clearSuspensionSession}
-                    className="mt-6 text-sm text-rose-500"
-                >
-                    Log out
-                </button>
-            </main>
         );
     }
 
