@@ -19,11 +19,36 @@ header{border-bottom:1px solid #334155;padding-bottom:20px;margin-bottom:35px}
 .brand{font-weight:800;color:white;font-size:21px;text-decoration:none}
 .meta{color:#94a3b8;font-size:14px}
 footer{border-top:1px solid #334155;margin-top:50px;padding-top:24px;color:#94a3b8}
+.back-to-app {
+  display:inline-flex;
+  align-items:center;
+  padding:10px 16px;
+  border:1px solid #334155;
+  border-radius:12px;
+  color:#5eead4;
+  background:#1e293b;
+  text-decoration:none;
+  font-size:14px;
+  font-weight:600;
+}
+header {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:16px;
+}
 </style>
 </head>
 <body>
 <main>
-<header><a class="brand" href="/">Picability</a></header>
+<header>
+  <a class="brand" href="/">Picability</a>
+  <a class="back-to-app" href="https://picability.vercel.app/"
+     onclick="if(document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1){history.back();return false;}">
+    &#8592; Back to Picability
+  </a>
+</header>
 <h1>Privacy Policy</h1>
 <p class="meta">Effective November 21, 2026 · Aziz Hamza, Creator and Operator of Picability</p>
 <h2>1. Introduction</h2>

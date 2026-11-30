@@ -31,3 +31,33 @@
   top: calc(env(safe-area-inset-top, 0px) + 8px);
   pointer-events: none;
 }
+
+/* PICABILITY_SECONDARY_SCREEN_SAFE_AREA_V3 */
+@supports (-webkit-touch-callout: none) {
+  @media (max-width: 767px) {
+    .picability-page-auth > .picability-page-surface,
+    .picability-page-selector > .picability-page-surface,
+    .picability-page-config > .picability-page-surface,
+    .picability-page-search > .picability-page-surface,
+    .picability-page-confirmation > .picability-page-surface,
+    .picability-page-onboarding > .picability-page-surface {
+      padding-top: calc(max(env(safe-area-inset-top, 0px), 48px) + 12px);
+      padding-bottom: max(env(safe-area-inset-bottom, 0px), 20px);
+      box-sizing: border-box;
+    }
+
+    .picability-page-auth input[type="date"] {
+      display: block;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+
+    .picability-page-auth input[type="date"]::-webkit-date-and-time-value {
+      text-align: left;
+    }
+  }
+}

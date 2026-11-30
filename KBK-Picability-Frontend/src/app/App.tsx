@@ -575,11 +575,7 @@ export default function App() {
     };
 
     const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-        // Friend tiles own their horizontal swipe gestures.
-        if (e.target instanceof Element &&
-            e.target.closest('[data-friend-swipe="true"]')) {
-            return;
-        }
+
         if (window.innerWidth >= 768 || isRefreshing) return;
 
         setTouchStartX(e.touches[0].clientX);
@@ -595,6 +591,26 @@ export default function App() {
 
         const deltaX = e.touches[0].clientX - touchStartX;
         const deltaY = e.touches[0].clientY - touchStartY;
+
+        // PICABILITY_DIRECTIONAL_FRIEND_SWIPE_V2
+        const friendTile = e.target instanceof Element
+            ? e.target.closest('[data-friend-swipe="true"]')
+            : null;
+
+        if (
+            friendTile &&
+            Math.abs(deltaX) > Math.abs(deltaY) &&
+            (
+                deltaX > 0 ||
+                friendTile.getAttribute('data-friend-swipe-open') === 'true' ||
+                friendTile.getAttribute('data-friend-swipe-active') === 'true'
+            )
+        ) {
+            setTouchDeltaX(0);
+            setIsDragging(false);
+            setSwipeIntent(null);
+            return;
+        }
         const isPullingDownAtTop = window.scrollY <= 0 && deltaY > 0 && Math.abs(deltaY) > Math.abs(deltaX);
 
         if (isPullingDownAtTop && swipeIntent !== 'horizontal') {

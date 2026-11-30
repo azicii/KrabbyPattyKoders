@@ -450,6 +450,7 @@ Continue?`
   <div
     key={friend.id}
     data-friend-swipe={!selectionMode ? 'true' : undefined}
+    data-friend-swipe-open={openSwipeId === friend.id ? 'true' : 'false'}
     className="relative w-full overflow-hidden rounded-3xl"
     style={{ touchAction: 'pan-y' }}
     onPointerDown={event => {
@@ -477,9 +478,13 @@ Continue?`
         }
 
         if (Math.abs(dx) < 10 || Math.abs(dx) <= Math.abs(dy)) return;
-        if (dx < 0 && start.base === 0) return;
+        if (dx < 0 && start.base === 0) {
+          swipeStart.current = null;
+          return;
+        }
 
         start.horizontal = true;
+        event.currentTarget.setAttribute('data-friend-swipe-active', 'true');
         event.currentTarget.setPointerCapture(event.pointerId);
         setOpenSwipeId(null);
         setDraggingId(friend.id);
@@ -488,6 +493,7 @@ Continue?`
       setDragOffset(Math.max(0, Math.min(swipeWidth, start.base + dx)));
     }}
     onPointerUp={event => {
+      event.currentTarget.removeAttribute('data-friend-swipe-active');
       const start = swipeStart.current;
       swipeStart.current = null;
 
@@ -503,7 +509,8 @@ Continue?`
         event.currentTarget.releasePointerCapture(event.pointerId);
       }
     }}
-    onPointerCancel={() => {
+    onPointerCancel={event => {
+      event.currentTarget.removeAttribute('data-friend-swipe-active');
       swipeStart.current = null;
       setDraggingId(null);
       setDragOffset(0);

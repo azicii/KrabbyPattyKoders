@@ -194,6 +194,7 @@ export function StreakTracker({
     const [showLogoutPrompt, setShowLogoutPrompt] = useState(false);
     const [showSettings, setShowSettings] = useState(false);
     const [showBlockedUsers, setShowBlockedUsers] = useState(false);
+    const [showAccountSettings, setShowAccountSettings] = useState(false);
     const [isSubmittingCheckIn, setIsSubmittingCheckIn] = useState(false);
     const [
         shareStreak,
@@ -1344,13 +1345,13 @@ export function StreakTracker({
                         </button>
 
                         <button
-                            onClick={() => setShowSettings(true)} title="Settings" aria-label="Settings" className={`flex items-center justify-center w-12 h-12 rounded-2xl shadow-sm transition-all border border-transparent hover:border-rose-500/30 ${isDark ? 'bg-slate-800 hover:bg-slate-750' : 'bg-white'}`}>
+                            onClick={() => { setShowAccountSettings(false); setShowBlockedUsers(false); setShowSettings(true); }} title="Settings" aria-label="Settings" className={`flex items-center justify-center w-12 h-12 rounded-2xl shadow-sm transition-all border border-transparent hover:border-rose-500/30 ${isDark ? 'bg-slate-800 hover:bg-slate-750' : 'bg-white'}`}>
                             <Settings className="w-5 h-5 text-slate-500" />
                         </button>
                     </div>
                 </div>
 
-                {/* PICABILITY_SETTINGS_V2 */}
+                {/* PICABILITY_SETTINGS_V3 */}
                 {showSettings && createPortal(
                     <div
                         className="fixed inset-0 z-[140] flex items-center justify-center bg-black/60 backdrop-blur-sm"
@@ -1361,6 +1362,7 @@ export function StreakTracker({
                             paddingRight: '16px'
                         }}
                         onClick={() => {
+                            setShowAccountSettings(false);
                             setShowBlockedUsers(false);
                             setShowSettings(false);
                         }}
@@ -1368,7 +1370,7 @@ export function StreakTracker({
                         <section
                             role="dialog"
                             aria-modal="true"
-                            aria-label={showBlockedUsers ? 'Blocked users' : 'Settings'}
+                            aria-label={showAccountSettings ? 'Account' : showBlockedUsers ? 'Blocked users' : 'Settings'}
                             onClick={event => event.stopPropagation()}
                             className={`w-full max-w-sm max-h-full overflow-y-auto overscroll-contain rounded-3xl border p-5 shadow-2xl ${
                                 isDark
@@ -1377,12 +1379,15 @@ export function StreakTracker({
                             }`}
                         >
                             <div className="flex items-center gap-3 mb-5">
-                                {showBlockedUsers ? (
+                                {showAccountSettings || showBlockedUsers ? (
                                     <button
                                         type="button"
                                         aria-label="Back to settings"
-                                        onClick={() => setShowBlockedUsers(false)}
-                                        className={`p-2 rounded-xl ${
+                                        onClick={() => {
+                                            setShowAccountSettings(false);
+                                            setShowBlockedUsers(false);
+                                        }}
+                                        className={`p-3 rounded-xl ${
                                             isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
                                         }`}
                                     >
@@ -1395,17 +1400,18 @@ export function StreakTracker({
                                 )}
 
                                 <h2 className="flex-1 text-xl font-bold">
-                                    {showBlockedUsers ? 'Blocked users' : 'Settings'}
+                                    {showAccountSettings ? 'Account' : showBlockedUsers ? 'Blocked users' : 'Settings'}
                                 </h2>
 
                                 <button
                                     type="button"
                                     aria-label="Close settings"
                                     onClick={() => {
+                                        setShowAccountSettings(false);
                                         setShowBlockedUsers(false);
                                         setShowSettings(false);
                                     }}
-                                    className={`p-2 rounded-xl text-slate-500 ${
+                                    className={`p-3 rounded-xl text-slate-500 ${
                                         isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-100'
                                     }`}
                                 >
@@ -1418,21 +1424,122 @@ export function StreakTracker({
                                     isDark={isDark}
                                     onUnblockSuccess={onUnblockSuccess}
                                 />
+                            ) : showAccountSettings ? (
+                                <div className="space-y-5">
+
+                                    <div>
+                                        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
+                                            Profile information
+                                        </h3>
+
+                                        <div className={`rounded-2xl overflow-hidden divide-y ${
+                                            isDark
+                                                ? 'bg-slate-800 divide-slate-700'
+                                                : 'bg-slate-50 divide-slate-200'
+                                        }`}>
+                                            <div className="px-4 py-4">
+                                                <div className="text-xs text-slate-500 mb-1">
+                                                    Username
+                                                </div>
+                                                <div className="font-semibold break-all">
+                                                    {user.userName || 'Unavailable'}
+                                                </div>
+                                            </div>
+
+                                            <div className="px-4 py-4">
+                                                <div className="text-xs text-slate-500 mb-1">
+                                                    Email address
+                                                </div>
+                                                <div className="font-semibold break-all">
+                                                    {user.email || 'Unavailable'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div>
+                                        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
+                                            Legal
+                                        </h3>
+
+                                        <div className={`rounded-2xl overflow-hidden divide-y ${
+                                            isDark
+                                                ? 'bg-slate-800 divide-slate-700'
+                                                : 'bg-slate-50 divide-slate-200'
+                                        }`}>
+                                            <a
+                                                href="https://picability.vercel.app/privacy/"
+                                                className={`flex items-center gap-3 px-4 py-4 ${
+                                                    isDark ? 'hover:bg-slate-700' : 'hover:bg-slate-100'
+                                                }`}
+                                            >
+                                                <LucideIcons.ShieldCheck className="w-5 h-5 text-slate-500" />
+                                                <span className="flex-1 text-sm font-semibold">
+                                                    Privacy policy
+                                                </span>
+                                                <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
+                                            </a>
+
+                                            <a
+                                                href="https://picability.vercel.app/terms/"
+                                                className={`flex items-center gap-3 px-4 py-4 ${
+                                                    isDark ? 'hover:bg-slate-700' : 'hover:bg-slate-100'
+                                                }`}
+                                            >
+                                                <LucideIcons.FileText className="w-5 h-5 text-slate-500" />
+                                                <span className="flex-1 text-sm font-semibold">
+                                                    Terms of service
+                                                </span>
+                                                <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
+                                            </a>
+                                        </div>
+                                    </div>
+
+                                    <DeleteAccountPanel
+                                        token={user.token}
+                                        onDeleted={onAccountDeleted}
+                                        isDark={isDark}
+                                    />
+                                </div>
                             ) : (
                                 <div className="space-y-5">
+
+                                    <div>
+                                        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
+                                            Account
+                                        </h3>
+
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowAccountSettings(true)}
+                                            className={`w-full flex items-center gap-3 rounded-2xl px-4 py-4 text-left ${
+                                                isDark
+                                                    ? 'bg-slate-800 hover:bg-slate-700'
+                                                    : 'bg-slate-50 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            <LucideIcons.UserRound className="w-5 h-5 text-teal-500" />
+                                            <span className="flex-1 text-sm font-semibold">
+                                                Account settings
+                                            </span>
+                                            <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
+                                        </button>
+                                    </div>
 
                                     <div>
                                         <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
                                             Privacy &amp; Safety
                                         </h3>
 
-                                        <div className={`rounded-2xl overflow-hidden ${
-                                            isDark ? 'bg-slate-800' : 'bg-slate-50'
+                                        <div className={`rounded-2xl overflow-hidden divide-y ${
+                                            isDark
+                                                ? 'bg-slate-800 divide-slate-700'
+                                                : 'bg-slate-50 divide-slate-200'
                                         }`}>
                                             <button
                                                 type="button"
                                                 onClick={() => setShowBlockedUsers(true)}
-                                                className={`w-full flex items-center gap-3 px-4 py-4 text-left transition-colors ${
+                                                className={`w-full flex items-center gap-3 px-4 py-4 text-left ${
                                                     isDark ? 'hover:bg-slate-700' : 'hover:bg-slate-100'
                                                 }`}
                                             >
@@ -1442,19 +1549,7 @@ export function StreakTracker({
                                                 </span>
                                                 <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
                                             </button>
-                                        </div>
-                                    </div>
 
-                                    <div>
-                                        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
-                                            Support &amp; Legal
-                                        </h3>
-
-                                        <div className={`rounded-2xl overflow-hidden divide-y ${
-                                            isDark
-                                                ? 'bg-slate-800 divide-slate-700'
-                                                : 'bg-slate-50 divide-slate-200'
-                                        }`}>
                                             <a
                                                 href="mailto:picability.support@gmail.com?subject=Picability%20Support%20Request"
                                                 className={`flex items-center gap-3 px-4 py-4 ${
@@ -1471,36 +1566,6 @@ export function StreakTracker({
                                                     </span>
                                                 </span>
                                                 <LucideIcons.ChevronRight className="w-4 h-4 shrink-0 text-slate-500" />
-                                            </a>
-
-                                            <a
-                                                href="https://picability.vercel.app/privacy/"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className={`flex items-center gap-3 px-4 py-4 ${
-                                                    isDark ? 'hover:bg-slate-700' : 'hover:bg-slate-100'
-                                                }`}
-                                            >
-                                                <LucideIcons.ShieldCheck className="w-5 h-5 text-slate-500" />
-                                                <span className="flex-1 text-sm font-semibold">
-                                                    Privacy policy
-                                                </span>
-                                                <LucideIcons.ExternalLink className="w-4 h-4 text-slate-500" />
-                                            </a>
-
-                                            <a
-                                                href="https://picability.vercel.app/terms/"
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className={`flex items-center gap-3 px-4 py-4 ${
-                                                    isDark ? 'hover:bg-slate-700' : 'hover:bg-slate-100'
-                                                }`}
-                                            >
-                                                <LucideIcons.FileText className="w-5 h-5 text-slate-500" />
-                                                <span className="flex-1 text-sm font-semibold">
-                                                    Terms of service
-                                                </span>
-                                                <LucideIcons.ExternalLink className="w-4 h-4 text-slate-500" />
                                             </a>
                                         </div>
                                     </div>
@@ -1532,37 +1597,24 @@ export function StreakTracker({
                                         </div>
                                     )}
 
-                                    <div>
-                                        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
-                                            Account
-                                        </h3>
-
-                                        <div className={`rounded-2xl overflow-hidden ${
-                                            isDark ? 'bg-slate-800' : 'bg-slate-50'
-                                        }`}>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    setShowSettings(false);
-                                                    setShowLogoutPrompt(true);
-                                                }}
-                                                className={`w-full flex items-center gap-3 px-4 py-4 text-left ${
-                                                    isDark ? 'hover:bg-slate-700' : 'hover:bg-slate-100'
-                                                }`}
-                                            >
-                                                <LogOut className="w-5 h-5 text-slate-500" />
-                                                <span className="flex-1 text-sm font-semibold">
-                                                    Log out
-                                                </span>
-                                                <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
-                                            </button>
-                                        </div>
-
-                                        <DeleteAccountPanel
-                                            token={user.token}
-                                            onDeleted={onAccountDeleted}
-                                        />
-                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setShowSettings(false);
+                                            setShowLogoutPrompt(true);
+                                        }}
+                                        className={`w-full flex items-center gap-3 rounded-2xl px-4 py-4 text-left ${
+                                            isDark
+                                                ? 'bg-slate-800 hover:bg-slate-700'
+                                                : 'bg-slate-50 hover:bg-slate-100'
+                                        }`}
+                                    >
+                                        <LogOut className="w-5 h-5 text-slate-500" />
+                                        <span className="flex-1 text-sm font-semibold">
+                                            Log out
+                                        </span>
+                                        <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
+                                    </button>
                                 </div>
                             )}
                         </section>

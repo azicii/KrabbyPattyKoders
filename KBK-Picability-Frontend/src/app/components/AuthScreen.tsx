@@ -355,12 +355,12 @@ export function AuthScreen({ isDark, onToggleDark, onSuccess }: AuthScreenProps)
                 />
                 <span>
                   I agree to the{' '}
-                  <a href="https://picability.vercel.app/terms/" target="_blank" rel="noopener noreferrer"
+                  <a href="https://picability.vercel.app/terms/"
                     className="text-teal-500 underline">
                     Terms of Service
                   </a>
                   {' '}and acknowledge the{' '}
-                  <a href="https://picability.vercel.app/privacy/" target="_blank" rel="noopener noreferrer"
+                  <a href="https://picability.vercel.app/privacy/"
                     className="text-teal-500 underline">
                     Privacy Policy
                   </a>.
@@ -388,10 +388,10 @@ export function AuthScreen({ isDark, onToggleDark, onSuccess }: AuthScreenProps)
           </form>
 
           <div className="mt-4 text-center text-xs">
-            <a href="https://picability.vercel.app/privacy/" target="_blank" rel="noopener noreferrer"
+            <a href="https://picability.vercel.app/privacy/"
               className="text-teal-500 hover:underline">Privacy Policy</a>
             <span className="mx-2 text-slate-400">|</span>
-            <a href="https://picability.vercel.app/terms/" target="_blank" rel="noopener noreferrer"
+            <a href="https://picability.vercel.app/terms/"
               className="text-teal-500 hover:underline">Terms of Service</a>
           </div>
 
