@@ -2255,7 +2255,7 @@ export default function App() {
 
             {currentScreen === 'moderation' &&
                 user?.id === '04d68eab-7cb3-4c2e-82a1-d2b1801a250a' && (
-                    <div className="min-h-screen bg-slate-950 px-4 py-8 text-white">
+                    <div className="picability-moderation-page min-h-screen bg-slate-950 px-4 py-8 text-white">
                         <div className="mx-auto max-w-3xl">
                             <button
                                 type="button"
