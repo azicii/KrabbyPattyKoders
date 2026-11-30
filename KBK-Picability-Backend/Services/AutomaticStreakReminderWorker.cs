@@ -77,7 +77,7 @@ namespace Picability.Services
                         var reportDb = scope.ServiceProvider
                             .GetRequiredService<Picability.Data.ApplicationDbContext>();
 
-                        var reportCutoff = DateTime.UtcNow.AddDays(-90);
+                        var reportCutoff = DateTime.UtcNow.AddDays(-30);
 
                         await Microsoft.EntityFrameworkCore
                             .RelationalQueryableExtensions

@@ -497,6 +497,14 @@ public class ReportsController : ControllerBase
             });
         }
 
+        if (await userManager.IsLockedOutAsync(reportedUser))
+        {
+            return Conflict(new
+            {
+                message = "This user is already suspended."
+            });
+        }
+
         var suspensionEnds = DateTimeOffset.UtcNow.AddDays(
             request.Days);
 
@@ -605,6 +613,97 @@ public class ReportsController : ControllerBase
             reportId = report.Id
         });
     }
+    // PICABILITY_MODERATION_ADMIN_V2
+
+    [HttpGet("admin/suspended-users")]
+    public async Task<IActionResult> GetSuspendedUsers(
+        [FromServices] IConfiguration configuration)
+    {
+        var currentUserId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        var adminUserId = configuration["Moderation:AdminUserId"];
+
+        if (string.IsNullOrWhiteSpace(adminUserId) ||
+            currentUserId != adminUserId)
+        {
+            return Forbid();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+
+        var users = await _db.Users
+            .AsNoTracking()
+            .Where(u =>
+                u.LockoutEnabled &&
+                u.LockoutEnd != null &&
+                u.LockoutEnd > now)
+            .OrderBy(u => u.LockoutEnd)
+            .Select(u => new
+            {
+                UserId = u.Id,
+                UserName = u.UserName,
+                SuspensionEndsAt = u.LockoutEnd
+            })
+            .ToListAsync();
+
+        return Ok(users);
+    }
+
+    [HttpPost("admin/users/{userId}/unsuspend")]
+    public async Task<IActionResult> UnsuspendUserById(
+        string userId,
+        [FromServices] IConfiguration configuration,
+        [FromServices] UserManager<ApplicationUser> userManager)
+    {
+        var currentUserId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        var adminUserId = configuration["Moderation:AdminUserId"];
+
+        if (string.IsNullOrWhiteSpace(adminUserId) ||
+            currentUserId != adminUserId)
+        {
+            return Forbid();
+        }
+
+        var targetUser = await userManager.FindByIdAsync(userId);
+
+        if (targetUser == null)
+        {
+            return NotFound(new
+            {
+                message = "User no longer exists."
+            });
+        }
+
+        if (!await userManager.IsLockedOutAsync(targetUser))
+        {
+            return Conflict(new
+            {
+                message = "This user is not currently suspended."
+            });
+        }
+
+        var result = await userManager.SetLockoutEndDateAsync(
+            targetUser,
+            DateTimeOffset.UtcNow);
+
+        if (!result.Succeeded)
+        {
+            return StatusCode(500, new
+            {
+                message = "Could not lift account suspension."
+            });
+        }
+
+        return Ok(new
+        {
+            message = "Account suspension lifted successfully.",
+            userId = targetUser.Id
+        });
+    }
+
     [HttpGet("admin")]
     public async Task<IActionResult> GetReports(
         [FromServices] IConfiguration configuration)
@@ -622,7 +721,8 @@ public class ReportsController : ControllerBase
 
         var reports = await _db.ContentReports
             .AsNoTracking()
-            .OrderByDescending(r => r.CreatedAt)
+            .OrderByDescending(r => r.Status == "Pending")
+            .ThenByDescending(r => r.CreatedAt)
             .Take(100)
             .Select(r => new
             {
@@ -658,6 +758,18 @@ public class ReportsController : ControllerBase
 
         var suspendedSet = suspendedUserIds.ToHashSet();
 
+        var relatedUserIds = reports
+            .SelectMany(r => new[] { r.ReporterId, r.ReportedUserId })
+            .Distinct()
+            .ToList();
+
+        var usernames = await _db.Users
+            .AsNoTracking()
+            .Where(u => relatedUserIds.Contains(u.Id))
+            .ToDictionaryAsync(
+                u => u.Id,
+                u => u.UserName ?? "Unknown user");
+
         var results = reports.Select(r => new
         {
             r.Id,
@@ -671,6 +783,12 @@ public class ReportsController : ControllerBase
             r.Status,
             r.CreatedAt,
             r.ReviewedAt,
+            ReporterUserName = usernames.TryGetValue(
+                r.ReporterId, out var reporterName)
+                ? reporterName : "Deleted or unavailable user",
+            ReportedUserName = usernames.TryGetValue(
+                r.ReportedUserId, out var reportedName)
+                ? reportedName : "Deleted or unavailable user",
             IsSuspended = suspendedSet.Contains(r.ReportedUserId)
         });
 
