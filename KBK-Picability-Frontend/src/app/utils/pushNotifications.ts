@@ -1,3 +1,6 @@
+import { Capacitor } from '@capacitor/core';
+import { PushNotifications } from '@capacitor/push-notifications';
+
 const BASE_URL = 'https://kbk-picability-backend.onrender.com';
 
 function urlBase64ToUint8Array(base64String: string) {
@@ -16,7 +19,175 @@ function urlBase64ToUint8Array(base64String: string) {
     return outputArray;
 }
 
+// PICABILITY_NATIVE_PUSH_FRONTEND_V1
+
+export function isNativeIOSPush() {
+    return Capacitor.isNativePlatform() &&
+        Capacitor.getPlatform() === 'ios';
+}
+
+let nativeRegistrationInProgress: Promise<string> | null = null;
+
+async function registerNativeDevice(): Promise<string> {
+    if (nativeRegistrationInProgress) {
+        return nativeRegistrationInProgress;
+    }
+
+    const operation = async (): Promise<string> => {
+        let registrationListener:
+            Awaited<ReturnType<typeof PushNotifications.addListener>> | undefined;
+
+        let errorListener:
+            Awaited<ReturnType<typeof PushNotifications.addListener>> | undefined;
+
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        let resolveToken!: (value: string) => void;
+        let rejectToken!: (reason: Error) => void;
+
+        const tokenPromise = new Promise<string>((resolve, reject) => {
+            resolveToken = resolve;
+            rejectToken = reject;
+        });
+
+        // Avoid an unhandled rejection while listeners are being attached.
+        void tokenPromise.catch(() => {});
+
+        try {
+            registrationListener =
+                await PushNotifications.addListener(
+                    'registration',
+                    event => resolveToken(event.value)
+                );
+
+            errorListener =
+                await PushNotifications.addListener(
+                    'registrationError',
+                    () => rejectToken(
+                        new Error('iOS notification registration failed.')
+                    )
+                );
+
+            timer = setTimeout(
+                () => rejectToken(
+                    new Error('iOS notification registration timed out.')
+                ),
+                20000
+            );
+
+            await PushNotifications.register();
+
+            return await tokenPromise;
+        } finally {
+            if (timer) clearTimeout(timer);
+
+            await Promise.allSettled([
+                registrationListener?.remove(),
+                errorListener?.remove()
+            ]);
+        }
+    };
+
+    nativeRegistrationInProgress = operation();
+
+    try {
+        return await nativeRegistrationInProgress;
+    } finally {
+        nativeRegistrationInProgress = null;
+    }
+}
+
+async function enableNativePushNotifications(token: string) {
+    let permission = await PushNotifications.checkPermissions();
+
+    if (
+        permission.receive === 'prompt' ||
+        permission.receive === 'prompt-with-rationale'
+    ) {
+        permission = await PushNotifications.requestPermissions();
+    }
+
+    if (permission.receive !== 'granted') {
+        throw new Error(
+            'Notifications are disabled. Allow Picability notifications in your iPhone Settings.'
+        );
+    }
+
+    const deviceToken = await registerNativeDevice();
+    localStorage.setItem("picabilityNativePushEndpoint", `apns:production:${deviceToken.toLowerCase()}`);
+
+    const response = await fetch(
+        `${BASE_URL}/api/PushSubscriptions/native`,
+        {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({
+                deviceToken,
+                sandbox: false
+            })
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error(
+            'Failed to save iPhone notification registration.'
+        );
+    }
+}
+
+export async function disablePushNotifications(token: string) {
+    const response = await fetch(
+        `${BASE_URL}/api/PushSubscriptions/mine`,
+        {
+            method: 'DELETE',
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        }
+    );
+
+    if (!response.ok) {
+        throw new Error('Failed to disable notifications.');
+    }
+
+    if (isNativeIOSPush()) {
+        await PushNotifications.unregister().catch(() => {});
+    } else if ('serviceWorker' in navigator) {
+        const registration =
+            await navigator.serviceWorker.getRegistration();
+
+        const subscription =
+            await registration?.pushManager.getSubscription();
+
+        await subscription?.unsubscribe().catch(() => {});
+    }
+}
+
+export async function getPushPermissionStatus():
+    Promise<'granted' | 'denied' | 'prompt' | 'unsupported'> {
+
+    if (isNativeIOSPush()) {
+        const permission = await PushNotifications.checkPermissions();
+
+        if (permission.receive === 'granted') return 'granted';
+        if (permission.receive === 'denied') return 'denied';
+
+        return 'prompt';
+    }
+
+    if (!canUsePushNotifications()) return 'unsupported';
+
+    if (Notification.permission === 'granted') return 'granted';
+    if (Notification.permission === 'denied') return 'denied';
+
+    return 'prompt';
+}
+
 export function canUsePushNotifications() {
+    if (isNativeIOSPush()) return true;
     return (
         'serviceWorker' in navigator &&
         'PushManager' in window &&
@@ -25,6 +196,10 @@ export function canUsePushNotifications() {
 }
 
 export async function enablePushNotifications(token: string) {
+    if (isNativeIOSPush()) {
+        await enableNativePushNotifications(token);
+        return;
+    }
     if (!canUsePushNotifications()) {
         throw new Error("Push notifications are not supported on this device.");
     }
@@ -54,5 +229,60 @@ export async function enablePushNotifications(token: string) {
 
     if (!response.ok) {
         throw new Error("Failed to save push subscription.");
+    }
+}
+
+// PICABILITY_LOGOUT_PUSH_CLEANUP_V1
+export async function cleanupPushOnLogout(token: string) {
+    let endpoint: string | null = null;
+
+    if (isNativeIOSPush()) {
+        endpoint = localStorage.getItem(
+            'picabilityNativePushEndpoint'
+        );
+    } else if ('serviceWorker' in navigator) {
+        const registration =
+            await navigator.serviceWorker.getRegistration();
+
+        const subscription =
+            await registration?.pushManager.getSubscription();
+
+        endpoint = subscription?.endpoint ?? null;
+    }
+
+    if (endpoint) {
+        const response = await fetch(
+            `${BASE_URL}/api/PushSubscriptions/remove-device`,
+            {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`
+                },
+                body: JSON.stringify({ endpoint }),
+                signal: AbortSignal.timeout(10000)
+            }
+        );
+
+        if (!response.ok) {
+            throw new Error(
+                'Could not remove this device registration.'
+            );
+        }
+    }
+
+    if (isNativeIOSPush()) {
+        await PushNotifications.unregister();
+        localStorage.removeItem(
+            'picabilityNativePushEndpoint'
+        );
+    } else if ('serviceWorker' in navigator) {
+        const registration =
+            await navigator.serviceWorker.getRegistration();
+
+        const subscription =
+            await registration?.pushManager.getSubscription();
+
+        await subscription?.unsubscribe();
     }
 }

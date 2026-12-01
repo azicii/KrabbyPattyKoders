@@ -3,6 +3,9 @@ using Picability.Models;
 
 public class ApplicationUser : IdentityUser
 {
+    // PICABILITY_NOTIFICATION_ONBOARDING_V1
+    public DateTime? NotificationPromptShownAtUtc { get; set; }
+
     public string UserNameDisplay { get; set; } = string.Empty;
 
     // Null means no acceptance record is available.

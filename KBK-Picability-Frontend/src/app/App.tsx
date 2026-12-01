@@ -1,3 +1,4 @@
+import { cleanupPushOnLogout } from './utils/pushNotifications';
 import { useState, useEffect, useRef} from 'react';
 import { HabitSelector } from './components/HabitSelector.tsx';
 import { StreakTracker, Streak } from './components/StreakTracker.tsx';
@@ -2661,9 +2662,20 @@ export default function App() {
                                     setUser(null);
                                     setCurrentScreen('auth');
                                 }}
-                                onLogout={() => {
-                                    localStorage.removeItem('picabilityUser');
-                                    setUser(null);
+                                onLogout={async () => {
+                                    try {
+                                        if (user?.token) {
+                                            await cleanupPushOnLogout(user.token);
+                                        }
+                                    } catch (error) {
+                                        console.warn(
+                                            'Notification logout cleanup failed:',
+                                            error
+                                        );
+                                    } finally {
+                                        localStorage.removeItem('picabilityUser');
+                                        setUser(null);
+                                    }
                                 }}
                                 onToggleDark={() => setIsDark(!isDark)}
                                 onFriends={() => handleMobileTabChange('friends')}

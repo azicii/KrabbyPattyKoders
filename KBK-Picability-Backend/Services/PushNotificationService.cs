@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Picability.Data;
@@ -209,6 +209,65 @@ namespace Picability.Services
                 return result;
             }
 
+            // PICABILITY_APNS_DELIVERY_V1
+
+            var nativeSubscriptions = subscriptions
+                .Where(p => p.Endpoint.StartsWith(
+                    "apns:", StringComparison.Ordinal))
+                .ToList();
+
+            foreach (var native in nativeSubscriptions)
+            {
+                var parts = native.Endpoint.Split(':', 3);
+
+                if (parts.Length != 3 ||
+                    (parts[1] != "sandbox" &&
+                     parts[1] != "production"))
+                {
+                    result.Failed++;
+                    result.Errors.Add("Invalid native subscription.");
+                    continue;
+                }
+
+                var delivery =
+                    await ApnsNotificationService.SendAsync(
+                        _configuration,
+                        parts[2],
+                        title,
+                        body,
+                        parts[1] == "sandbox");
+
+                if (delivery.Sent)
+                {
+                    result.Sent++;
+                    native.LastUsedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    result.Failed++;
+                    result.Errors.Add(delivery.Error);
+
+                    if (delivery.Remove)
+                    {
+                        _context.PushSubscriptions.Remove(native);
+                        result.Removed++;
+                    }
+                }
+            }
+
+            if (nativeSubscriptions.Count > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
+            subscriptions = subscriptions
+                .Where(p => !p.Endpoint.StartsWith(
+                    "apns:", StringComparison.Ordinal))
+                .ToList();
+
+            if (subscriptions.Count == 0)
+                return result;
+
             var publicKey = _configuration["VapidPublicKey"];
             var privateKey = _configuration["VapidPrivateKey"];
             var subject = _configuration["VapidSubject"];
@@ -217,7 +276,7 @@ namespace Picability.Services
                 string.IsNullOrWhiteSpace(privateKey) ||
                 string.IsNullOrWhiteSpace(subject))
             {
-                result.Failed = subscriptions.Count;
+                result.Failed += subscriptions.Count;
                 result.Errors.Add("Missing VAPID environment variables.");
                 return result;
             }

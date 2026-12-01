@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Picability.Data;
@@ -39,6 +39,8 @@ namespace Picability.Controllers
                 return Unauthorized();
 
             if (string.IsNullOrWhiteSpace(dto.Endpoint) ||
+                !Uri.TryCreate(dto.Endpoint, UriKind.Absolute, out var webEndpoint) ||
+                webEndpoint.Scheme != Uri.UriSchemeHttps ||
                 string.IsNullOrWhiteSpace(dto.Keys.P256dh) ||
                 string.IsNullOrWhiteSpace(dto.Keys.Auth))
             {
@@ -70,6 +72,116 @@ namespace Picability.Controllers
             await _context.SaveChangesAsync();
 
             return Ok(new { message = "Push subscription saved." });
+        }
+
+        // PICABILITY_NATIVE_REGISTRATION_V1
+
+        public class NativeSubscriptionDto
+        {
+            public string DeviceToken { get; set; } = string.Empty;
+            public bool Sandbox { get; set; }
+        }
+
+        [HttpPost("native")]
+        public async Task<IActionResult> SaveNativeSubscription(
+            [FromBody] NativeSubscriptionDto dto)
+        {
+            var userId = GetCurrentUserId();
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var token = dto.DeviceToken?.Trim().ToLowerInvariant();
+
+            if (string.IsNullOrWhiteSpace(token) ||
+                token.Length > 512 ||
+                token.Length % 2 != 0 ||
+                !token.All(Uri.IsHexDigit))
+            {
+                return BadRequest(new
+                {
+                    message = "Invalid native device token."
+                });
+            }
+
+            var environment = dto.Sandbox
+                ? "sandbox"
+                : "production";
+
+            var endpoint = $"apns:{environment}:{token}";
+
+            var existing = await _context.PushSubscriptions
+                .FirstOrDefaultAsync(p => p.Endpoint == endpoint);
+
+            if (existing == null)
+            {
+                _context.PushSubscriptions.Add(new PushSubscription
+                {
+                    UserId = userId,
+                    Endpoint = endpoint,
+                    P256dh = "native",
+                    Auth = "native",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.UserId = userId;
+                existing.LastUsedAt = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Native notification registration saved."
+            });
+        }
+
+        // PICABILITY_DEVICE_LOGOUT_CLEANUP_V1
+        public class RemoveDeviceDto
+        {
+            public string Endpoint { get; set; } = string.Empty;
+        }
+
+        [HttpPost("remove-device")]
+        public async Task<IActionResult> RemoveDevice(
+            [FromBody] RemoveDeviceDto dto)
+        {
+            var userId = GetCurrentUserId();
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            if (string.IsNullOrWhiteSpace(dto.Endpoint))
+                return BadRequest();
+
+            await _context.PushSubscriptions
+                .Where(p =>
+                    p.UserId == userId &&
+                    p.Endpoint == dto.Endpoint)
+                .ExecuteDeleteAsync();
+
+            return Ok();
+        }
+
+        [HttpDelete("mine")]
+        public async Task<IActionResult> DisableMyNotifications()
+        {
+            var userId = GetCurrentUserId();
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var removed = await _context.PushSubscriptions
+                .Where(p => p.UserId == userId)
+                .ExecuteDeleteAsync();
+
+            return Ok(new
+            {
+                message = "Notifications disabled.",
+                removed
+            });
         }
 
         [HttpGet("mine")]

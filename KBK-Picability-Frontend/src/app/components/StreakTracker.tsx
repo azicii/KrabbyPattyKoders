@@ -4,7 +4,7 @@ import { Settings, Users, Sun, Moon, Plus, CheckCircle2, ChevronDown, LogOut, Ma
 import { useState, useEffect, useRef } from 'react';
 import * as LucideIcons from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { canUsePushNotifications, enablePushNotifications } from '../utils/pushNotifications';
+import { canUsePushNotifications, enablePushNotifications, disablePushNotifications, getPushPermissionStatus } from '../utils/pushNotifications';
 import {
     ProfileUserLink
 } from './ProfileUserLink';
@@ -98,7 +98,7 @@ interface StreakTrackerProps {
     onToggleDark: () => void;
     onFriends?: () => void;
     onAddHabit?: () => void;
-    onStreakTap?: (streakId: number) => void;
+    onStreakTap?: (streakId: number) => Promise<boolean>;
     onDismissStreak?: (streakId: number) => void;
     streaks: Streak[];
     streakInvites?: any[];
@@ -187,7 +187,7 @@ export function StreakTracker({
     const viewerContentIdRef = useRef<number | null>(null);
     const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
     const [cancelPendingRequest, setCancelPendingRequest] = useState<any | null>(null);
-    const pushStorageKey = `picabilityPushEnabled:${user?.id}`;
+    const notificationApi = "https://kbk-picability-backend.onrender.com/api/notification-preferences";
     const [showPushPrompt, setShowPushPrompt] = useState(false);
     const [sendingReminderId, setSendingReminderId] = useState<number | null>(null);
     const [reminderSentId, setReminderSentId] = useState<number | null>(null);
@@ -207,9 +207,102 @@ export function StreakTracker({
         setVisibilityHelpStreakId
     ] = useState<number | null>(null);
 
-    const [pushEnabled, setPushEnabled] = useState(
-        localStorage.getItem(pushStorageKey) === 'true'
-    );
+    // PICABILITY_NOTIFICATION_UI_V2
+    const [pushEnabled, setPushEnabled] = useState(false);
+    const [pushBusy, setPushBusy] = useState(false);
+    const [pushReady, setPushReady] = useState(false);
+    const pushBusyRef = useRef(false);
+    const promptClaimRef = useRef(false);
+    const promptHandledRef = useRef(false);
+
+    const refreshNotificationPreferences = async () => {
+        const response = await fetch(notificationApi, {
+            headers: {
+                Authorization: `Bearer ${user.token}`
+            },
+            cache: 'no-store'
+        });
+
+        if (!response.ok) {
+            throw new Error('Could not load notification settings.');
+        }
+
+        const preferences = await response.json();
+        promptHandledRef.current = preferences.promptShown === true;
+
+        setPushEnabled(
+            preferences.notificationsEnabled === true
+        );
+        setPushReady(true);
+    };
+
+    const changeNotificationPreference = async (enabled: boolean) => {
+        if (pushBusyRef.current) return false;
+
+        pushBusyRef.current = true;
+        setPushBusy(true);
+
+        try {
+            if (enabled) {
+                await enablePushNotifications(user.token);
+            } else {
+                await disablePushNotifications(user.token);
+            }
+
+            setPushEnabled(enabled);
+            return true;
+        } catch (error) {
+            alert(
+                error instanceof Error
+                    ? error.message
+                    : 'Could not update notifications.'
+            );
+            return false;
+        } finally {
+            pushBusyRef.current = false;
+            setPushBusy(false);
+        }
+    };
+
+    const maybeShowNotificationPrompt = async (streak: Streak) => {
+        if (
+            promptClaimRef.current ||
+            promptHandledRef.current ||
+            !canUsePushNotifications() ||
+            isStreakyStreak(streak)
+        ) return;
+
+        promptClaimRef.current = true;
+
+        try {
+            const permission = await getPushPermissionStatus();
+
+            if (permission === 'unsupported') return;
+
+            const response = await fetch(
+                `${notificationApi}/claim-prompt`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bearer ${user.token}`
+                    }
+                }
+            );
+
+            if (!response.ok) return;
+
+            const result = await response.json();
+            promptHandledRef.current = true;
+
+            if (result.showPrompt === true && !pushEnabled) {
+                setShowPushPrompt(true);
+            }
+        } catch (error) {
+            console.warn('Notification onboarding unavailable:', error);
+        } finally {
+            promptClaimRef.current = false;
+        }
+    };
 
     const getUnreadQueueForStreak = (
         streakId: number
@@ -504,11 +597,31 @@ export function StreakTracker({
         setSelectedPhoto(null);
     };
 
-    const confirmSimpleCheckIn = () => {
-        if (!checkInModalStreak) return;
+    const confirmSimpleCheckIn = async () => {
+        if (
+            !checkInModalStreak ||
+            !onStreakTap ||
+            isSubmittingCheckIn
+        ) return;
 
-        onStreakTap?.(checkInModalStreak.id);
-        closeCheckInModal();
+        const completedStreak = checkInModalStreak;
+        setIsSubmittingCheckIn(true);
+
+        try {
+            const succeeded = await onStreakTap(completedStreak.id);
+
+            if (succeeded !== true) return;
+
+            setCheckInModalStreak(null);
+            setCheckInMode('options');
+            setCheckInMessage('');
+            setSelectedPhotoName('');
+            setSelectedPhoto(null);
+
+            void maybeShowNotificationPrompt(completedStreak);
+        } finally {
+            setIsSubmittingCheckIn(false);
+        }
     };
 
     const confirmMessageCheckIn =
@@ -543,6 +656,7 @@ export function StreakTracker({
                     );
 
                 if (succeeded) {
+                    void maybeShowNotificationPrompt(checkInModalStreak);
                     setCheckInModalStreak(null);
                     setCheckInMode('options');
                     setCheckInMessage('');
@@ -624,6 +738,7 @@ export function StreakTracker({
                     return;
                 }
 
+                void maybeShowNotificationPrompt(checkInModalStreak);
                 setCheckInModalStreak(null);
                 setCheckInMode('options');
                 setCheckInMessage('');
@@ -1132,17 +1247,23 @@ export function StreakTracker({
     ]);
 
     useEffect(() => {
-        if (pushEnabled) return;
-        if (!canUsePushNotifications()) return;
-        if (Notification.permission !== 'default') return;
+        promptHandledRef.current = false;
+        setShowPushPrompt(false);
+        setPushReady(false);
+        setPushEnabled(false);
 
-        const promptKey = `picabilityPushPromptShown:${user?.id}`;
+        void refreshNotificationPreferences().catch(error => {
+            console.warn('Notification preferences unavailable:', error);
+        });
+    }, [user?.id, user?.token]);
 
-        if (localStorage.getItem(promptKey) === 'true') return;
+    useEffect(() => {
+        if (!showSettings) return;
 
-        setShowPushPrompt(true);
-        localStorage.setItem(promptKey, 'true');
-    }, [pushEnabled, user?.id]);
+        void refreshNotificationPreferences().catch(error => {
+            console.warn('Notification preferences unavailable:', error);
+        });
+    }, [showSettings]);
 
     return (
         <>
@@ -1320,25 +1441,7 @@ export function StreakTracker({
                             </button>
                         )}
 
-                        {!pushEnabled && canUsePushNotifications() && (
-                            <button
-                                onClick={async () => {
-                                    try {
-                                        await enablePushNotifications(user.token);
-                                        setPushEnabled(true);
-                                        localStorage.setItem(pushStorageKey, 'true');
-                                        alert("Notifications enabled!");
-                                    } catch (err: any) {
-                                        alert(err.message || "Could not enable notifications.");
-                                    }
-                                }}
-                                className={`md:hidden flex items-center justify-center w-12 h-12 rounded-2xl shadow-sm transition-all ${isDark ? 'bg-slate-800 hover:bg-slate-750' : 'bg-white'
-                                    }`}
-                                title="Enable notifications"
-                            >
-                                <Bell className="w-5 h-5 text-teal-500" />
-                            </button>
-                        )}
+
 
                         <button onClick={onToggleDark} className={`flex items-center justify-center w-12 h-12 rounded-2xl shadow-sm transition-all ${isDark ? 'bg-slate-800 hover:bg-slate-750' : 'bg-white'}`}>
                             {isDark ? <Sun className="w-5 h-5 text-amber-400" /> : <Moon className="w-5 h-5 text-slate-600" />}
@@ -1523,6 +1626,47 @@ export function StreakTracker({
                                                 Account settings
                                             </span>
                                             <LucideIcons.ChevronRight className="w-4 h-4 text-slate-500" />
+                                        </button>
+                                    </div>
+
+                                    <div>
+                                        <h3 className="mb-2 px-1 text-xs font-bold uppercase tracking-widest text-slate-500">
+                                            Notifications
+                                        </h3>
+
+                                        <button
+                                            type="button"
+                                            role="switch"
+                                            aria-checked={pushEnabled}
+                                            aria-label="Notifications"
+                                            disabled={pushBusy || !pushReady}
+                                            onClick={() => {
+                                                void changeNotificationPreference(!pushEnabled);
+                                            }}
+                                            className={`w-full flex items-center gap-3 rounded-2xl px-4 py-4 text-left disabled:opacity-50 ${
+                                                isDark
+                                                    ? 'bg-slate-800 hover:bg-slate-700'
+                                                    : 'bg-slate-50 hover:bg-slate-100'
+                                            }`}
+                                        >
+                                            <Bell className="w-5 h-5 text-teal-500" />
+
+                                            <span className="flex-1">
+                                                <span className="block text-sm font-semibold">
+                                                    Notifications
+                                                </span>
+                                                <span className="block text-xs text-slate-500">
+                                                    Streak reminders and activity
+                                                </span>
+                                            </span>
+
+                                            <span className={`relative w-11 h-6 rounded-full transition-colors ${
+                                                pushEnabled ? 'bg-teal-500' : 'bg-slate-400'
+                                            }`}>
+                                                <span className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+                                                    pushEnabled ? 'translate-x-5' : ''
+                                                }`} />
+                                            </span>
                                         </button>
                                     </div>
 
@@ -2256,45 +2400,65 @@ export function StreakTracker({
 
                     {showPushPrompt && createPortal(
                         <div className="fixed inset-0 z-[130] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-sm p-4">
-                            <div className={`w-full max-w-sm rounded-3xl p-6 shadow-2xl border ${isDark ? 'bg-slate-900 border-slate-700 text-slate-100' : 'bg-white border-slate-200 text-slate-800'
-                                }`}>
-                                <h2 className="text-xl font-bold mb-2">
-                                    Stay accountable 🔥
+                            <div className={`w-full max-w-sm rounded-3xl p-6 shadow-2xl border ${
+                                isDark
+                                    ? 'bg-slate-900 border-slate-700 text-slate-100'
+                                    : 'bg-white border-slate-200 text-slate-800'
+                            }`}>
+                                <div className="mx-auto mb-5 flex items-center justify-center w-16 h-16 rounded-full bg-teal-500/15">
+                                    <BellRing className="w-8 h-8 text-teal-500" />
+                                </div>
+
+                                <h2 className="text-xl font-bold text-center mb-2">
+                                    Stay on track
                                 </h2>
 
-                                <p className={`text-sm mb-5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    Get notified when your partner completes a streak so you don’t leave them hanging.
+                                <p className="text-sm text-center text-slate-500 mb-5">
+                                    Keep your streaks alive with timely notifications.
                                 </p>
 
+                                <div className="space-y-4 mb-6 text-sm">
+                                    <div className="flex items-center gap-3">
+                                        <Flame className="w-5 h-5 text-teal-500" />
+                                        Streak reminders
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <Users className="w-5 h-5 text-teal-500" />
+                                        Friend activity
+                                    </div>
+                                    <div className="flex items-center gap-3">
+                                        <MessageCircle className="w-5 h-5 text-teal-500" />
+                                        Partner check-ins
+                                    </div>
+                                </div>
+
                                 <button
+                                    disabled={pushBusy}
                                     onClick={async () => {
-                                        try {
-                                            await enablePushNotifications(user.token);
-                                            setPushEnabled(true);
-                                            localStorage.setItem(pushStorageKey, 'true');
+                                        const enabled = await changeNotificationPreference(true);
+
+                                        if (enabled) {
                                             setShowPushPrompt(false);
-                                        } catch (err: any) {
-                                            alert(err.message || "Could not enable notifications.");
                                         }
                                     }}
-                                    className="w-full py-4 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold transition-all"
+                                    className="w-full py-4 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-bold disabled:opacity-50"
                                 >
-                                    Enable notifications
+                                    {pushBusy ? 'Enabling...' : 'Enable notifications'}
                                 </button>
 
                                 <button
+                                    disabled={pushBusy}
                                     onClick={() => setShowPushPrompt(false)}
-                                    className={`w-full mt-3 py-3 rounded-2xl font-semibold transition-all ${isDark ? 'text-slate-400 hover:bg-slate-800' : 'text-slate-500 hover:bg-slate-100'
-                                        }`}
+                                    className="w-full mt-3 py-3 rounded-2xl font-semibold text-slate-500"
                                 >
-                                    Not now
+                                    Maybe later
                                 </button>
                             </div>
                         </div>,
                         document.body
                     )}
 
-                    {activeStreaks.map((streak) => {
+{activeStreaks.map((streak) => {
                         const isExpanded = expandedStreakId === streak.id;
                         const isBroken = streak.isActive === false;
                         const IconComponent = (LucideIcons as any)[streak.habitIcon] || LucideIcons.Target;
@@ -3566,7 +3730,7 @@ export function StreakTracker({
                                         <div className="flex items-center justify-between text-xs text-slate-500">
                                             <span>Photo expires after 10 seconds once opened.</span>
                                         </div>
-                                        
+
 
                                         <button
                                             onClick={() => setCheckInMode('options')}
