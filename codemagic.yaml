@@ -36,22 +36,42 @@ workflows:
           cd KBK-Picability-Frontend/ios/App
           xcode-project use-profiles
 
-      
-      
+
+
       - name: Set iOS build number
         script: |
           set -e
           cd "$CM_BUILD_DIR/KBK-Picability-Frontend/ios/App"
 
-          agvtool new-version -all 8
+          APP_ID=6825587739
+          LATEST_BUILD=$(app-store-connect get-latest-testflight-build-number "$APP_ID")
+
+          case "$LATEST_BUILD" in
+            ''|*[!0-9]*)
+              echo "ERROR: Could not determine latest TestFlight build number"
+              exit 1
+              ;;
+          esac
+
+          NEXT_BUILD=$((LATEST_BUILD + 1))
+
+          if [ "$NEXT_BUILD" -lt 9 ]; then
+            NEXT_BUILD=9
+          fi
+
+          echo "Next iOS build number: $NEXT_BUILD"
+          export PICABILITY_BUILD_NUMBER="$NEXT_BUILD"
+          echo "PICABILITY_BUILD_NUMBER=$NEXT_BUILD" >> "$CM_ENV"
+
+          agvtool new-version -all "$NEXT_BUILD"
 
           echo "Checking iOS Info.plist:"
           /usr/libexec/PlistBuddy -c "Print :CFBundleVersion" App/Info.plist
 
           ACTUAL=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" App/Info.plist)
 
-          if [ "$ACTUAL" != "8" ]; then
-            echo "ERROR: Expected build number 8, got $ACTUAL"
+          if [ "$ACTUAL" != "$PICABILITY_BUILD_NUMBER" ]; then
+            echo "ERROR: Expected build number $PICABILITY_BUILD_NUMBER, got $ACTUAL"
             exit 1
           fi
 
@@ -61,7 +81,7 @@ workflows:
             --project "$CM_BUILD_DIR/KBK-Picability-Frontend/ios/App/App.xcodeproj" \
             --scheme "App"
 
-      
+
       - name: Verify packaged IPA build number
         script: |
           set -e
@@ -72,18 +92,41 @@ workflows:
 
           echo "Packaged IPA build number: $ACTUAL"
 
-          if [ "$ACTUAL" != "8" ]; then
-            echo "ERROR: IPA contains build $ACTUAL instead of 3"
+          if [ "$ACTUAL" != "$PICABILITY_BUILD_NUMBER" ]; then
+            echo "ERROR: IPA contains build $ACTUAL instead of $PICABILITY_BUILD_NUMBER"
             exit 1
           fi
 
           echo "IPA version verification passed."
 
+      - name: Verify production push entitlement
+        script: |
+          set -e
+          IPA="$CM_BUILD_DIR/build/ios/ipa/App.ipa"
+          TEMP_DIR=$(mktemp -d)
+
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+
+          unzip -q "$IPA" -d "$TEMP_DIR"
+
+          APP="$TEMP_DIR/Payload/App.app"
+
+          codesign -d --entitlements :- "$APP" > "$TEMP_DIR/entitlements.plist"
+
+          APS=$(/usr/libexec/PlistBuddy -c "Print :aps-environment" "$TEMP_DIR/entitlements.plist")
+
+          if [ "$APS" != "production" ]; then
+            echo "ERROR: Production push notification entitlement missing."
+            exit 1
+          fi
+
+          echo "Production push entitlement verified."
+
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
 
-      
+
     publishing:
       app_store_connect:
         auth: integration
