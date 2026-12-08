@@ -122,6 +122,28 @@ workflows:
 
           echo "Production push entitlement verified."
 
+      - name: Verify packaged app marketing icon
+        script: |
+          set -e
+          IPA="$CM_BUILD_DIR/build/ios/ipa/App.ipa"
+          TEMP_DIR=$(mktemp -d)
+
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+
+          unzip -q "$IPA" -d "$TEMP_DIR"
+
+          APP="$TEMP_DIR/Payload/App.app"
+
+          test -f "$APP/Assets.car"
+
+          xcrun --sdk iphoneos assetutil --info "$APP/Assets.car" > "$TEMP_DIR/assets.json"
+
+          python3 -c 'import json,sys; a=json.load(open(sys.argv[1])); icons=[x for x in a if "appicon" in (str(x.get("Name",""))+" "+str(x.get("RenditionName",""))).lower()]; print(json.dumps(icons,indent=2)); assert any(str(x.get("PixelWidth"))=="1024" and str(x.get("PixelHeight"))=="1024" for x in icons), "1024x1024 app icon missing"' "$TEMP_DIR/assets.json"
+
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName" "$APP/Info.plist"
+
+          echo "Packaged marketing icon verified."
+
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
