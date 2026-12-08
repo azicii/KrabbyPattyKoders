@@ -144,6 +144,15 @@ workflows:
 
           echo "Packaged marketing icon verified."
 
+      - name: Verify iPhone-only device family
+        script: |
+          set -e
+          IPA="$CM_BUILD_DIR/build/ios/ipa/App.ipa"
+
+          python3 -c 'import sys,zipfile,plistlib; z=zipfile.ZipFile(sys.argv[1]); p=plistlib.loads(z.read("Payload/App.app/Info.plist")); d=p.get("UIDeviceFamily"); print("Supported device family:",d); assert d==[1], "Expected iPhone-only device family"' "$IPA"
+
+          echo "iPhone-only targeting verified."
+
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
