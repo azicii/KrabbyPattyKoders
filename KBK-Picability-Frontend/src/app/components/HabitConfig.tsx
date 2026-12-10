@@ -1,3 +1,4 @@
+import { getInviteUrl } from '../utils/inviteLinks';
 import { ArrowLeft, Users, Sun, Moon, Dumbbell, BookOpen, Droplets, Moon as MoonIcon, Apple, Heart, Target, Coffee, Bike, Camera, Code, Music, Palette, Plane, Home, ChevronRight } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { User } from './UserSearch.tsx';
@@ -199,7 +200,7 @@ export function HabitConfig({
         }
 
         const senderName = user?.userName || 'Your friend';
-        const appUrl = 'https://picability.vercel.app';
+        const appUrl = getInviteUrl();
 
         const shareText =
             `${senderName} wants to start '${trimmedHabitName}' habit streak with you on Picability.\n\n` +
