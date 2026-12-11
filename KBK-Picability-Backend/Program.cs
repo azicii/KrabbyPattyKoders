@@ -20,7 +20,8 @@ builder.Services.AddCors(options =>
              "https://picability.vercel.app",
              "http://localhost:5173",
              "https://localhost:5173",
-             "capacitor://localhost"
+             "capacitor://localhost",
+             "https://localhost"
          )
          .AllowAnyMethod()
          .AllowAnyHeader();
