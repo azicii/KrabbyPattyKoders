@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#111827">
+    <meta name="description" content="Join your friends on Picability and build better habits together.">
+    <meta property="og:title" content="You're invited to Picability!">
+    <meta property="og:description" content="Build better habits with your friends.">
+    <meta property="og:image" content="https://picability.vercel.app/pwa-512x512.png">
+    <title>Join Picability</title>
+    <link rel="icon" href="/pwa-192x192.png">
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            padding: 24px;
+            display: grid;
+            place-items: center;
+            color: #f8fafc;
+            background: radial-gradient(
+                ellipse at top, #12344a, #111827 65%
+            );
+            font-family: -apple-system, BlinkMacSystemFont,
+                "Segoe UI", sans-serif;
+        }
+
+        main {
+            width: 100%;
+            max-width: 420px;
+            text-align: center;
+            padding: 36px 24px;
+            border: 1px solid #334155;
+            border-radius: 24px;
+            background: #0f172a;
+        }
+
+        img {
+            width: 96px;
+            height: 96px;
+            border-radius: 22px;
+        }
+
+        h1 { margin: 24px 0 12px; }
+
+        p {
+            color: #94a3b8;
+            line-height: 1.6;
+        }
+
+        a.button {
+            display: block;
+            margin-top: 12px;
+            padding: 16px;
+            border-radius: 12px;
+            border: 1px solid #334155;
+            color: #f8fafc;
+            font-weight: 600;
+            text-decoration: none;
+        }
+
+        a.primary {
+            background: #0f766e;
+            border-color: #0f766e;
+        }
+
+        .note {
+            font-size: 13px;
+            margin-top: 20px;
+        }
+
+        [hidden] { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <!-- PICABILITY_UNIVERSAL_INVITE_V1 -->
+
+    <main>
+        <img src="/pwa-512x512.png" alt="Picability">
+
+        <h1>You're invited!</h1>
+
+        <p>
+            Join Picability, build better habits with your friends,
+            and keep each other accountable.
+        </p>
+
+        <a class="button primary" id="web"
+           href="https://picability.vercel.app/">
+            Continue on the web
+        </a>
+
+        <a class="button" id="ios"
+           href="https://apps.apple.com/us/app/picability/id6825587739">
+            Download on the App Store
+        </a>
+
+        <a class="button" id="android" hidden>
+            Get it on Google Play
+        </a>
+
+        <p class="note" id="androidNote" hidden>
+            Android app coming soon. You can use Picability
+            in your browser today.
+        </p>
+    </main>
+
+    <script>
+        const androidStorePublished = false;
+
+        const googlePlayUrl =
+            'https://play.google.com/store/apps/details?id=com.picability.app';
+
+        const ua = navigator.userAgent || '';
+
+        const isIOS =
+            /iPhone|iPad|iPod/i.test(ua) ||
+            (navigator.platform === 'MacIntel' &&
+                navigator.maxTouchPoints > 1);
+
+        const isAndroid = /Android/i.test(ua);
+
+        const ios = document.getElementById('ios');
+        const android = document.getElementById('android');
+        const web = document.getElementById('web');
+
+        if (androidStorePublished) {
+            android.href = googlePlayUrl;
+            android.hidden = false;
+        }
+
+        if (isIOS) {
+            ios.classList.add('primary');
+            web.classList.remove('primary');
+            ios.parentNode.insertBefore(ios, web);
+
+            window.location.replace(ios.href);
+
+        } else if (isAndroid && androidStorePublished) {
+            android.classList.add('primary');
+            web.classList.remove('primary');
+            android.parentNode.insertBefore(android, web);
+
+            window.location.replace(googlePlayUrl);
+
+        } else if (isAndroid) {
+            document.getElementById('androidNote').hidden = false;
+        }
+    </script>
+
+</body>
+</html>
