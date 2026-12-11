@@ -195,6 +195,59 @@ namespace Picability.Controllers
             });
         }
 
+        // PICABILITY_ANDROID_REFRESH_V1
+        public class AndroidRefreshDto
+        {
+            public string PreviousEndpoint { get; set; } = string.Empty;
+            public string DeviceToken { get; set; } = string.Empty;
+        }
+
+        [HttpPost("android-refresh")]
+        public async Task<IActionResult> RefreshAndroidSubscription(
+            [FromBody] AndroidRefreshDto dto)
+        {
+            var userId = GetCurrentUserId();
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var previous = dto.PreviousEndpoint;
+            var token = dto.DeviceToken;
+
+            if (string.IsNullOrWhiteSpace(previous) ||
+                !previous.StartsWith("fcm:", StringComparison.Ordinal) ||
+                previous.Length <= 4 ||
+                previous.Length > 516 ||
+                string.IsNullOrWhiteSpace(token) ||
+                token.Length > 512 ||
+                token.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                return BadRequest();
+            }
+
+            var endpoint = $"fcm:{token}";
+            var now = DateTime.UtcNow;
+
+            var updated = await _context.PushSubscriptions
+                .Where(p =>
+                    p.UserId == userId &&
+                    p.Endpoint == previous &&
+                    !_context.PushSubscriptions.Any(other =>
+                        other.Endpoint == endpoint &&
+                        other.Id != p.Id))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(p => p.Endpoint, endpoint)
+                    .SetProperty(p => p.LastUsedAt, (DateTime?)now));
+
+            if (updated == 0)
+                return Conflict(new
+                {
+                    message = "Existing Android registration unavailable."
+                });
+
+            return Ok();
+        }
+
         // PICABILITY_DEVICE_LOGOUT_CLEANUP_V1
         public class RemoveDeviceDto
         {
