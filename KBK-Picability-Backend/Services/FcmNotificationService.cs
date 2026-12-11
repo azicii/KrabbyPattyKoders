@@ -23,8 +23,8 @@ namespace Picability.Services
                     _app = FirebaseApp.Create(
                         new AppOptions
                         {
-                            Credential = GoogleCredential.FromFile(
-                                credentialsPath),
+                            Credential = CredentialFactory.FromFile<ServiceAccountCredential>(
+                                credentialsPath).ToGoogleCredential(),
                             ProjectId = "picability-88fca"
                         },
                         "PicabilityAndroid"
