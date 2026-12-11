@@ -164,3 +164,90 @@ workflows:
         beta_groups:
           - "Picability Internal Testers"
 
+  picability-android:
+    name: Picability Android Signed Build
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+
+    environment:
+      node: 22
+      java: 21
+      android_signing:
+        - picability_android_upload
+      groups:
+        - picability_android
+
+    scripts:
+      - name: Restore Android Firebase configuration
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/KBK-Picability-Frontend"
+
+          test -n "$GOOGLE_SERVICES_JSON_BASE64"
+
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" |
+            base64 --decode > android/app/google-services.json
+
+          node -e 'const c = require("./android/app/google-services.json"); if (!c.client.some(x => x.client_info.android_client_info.package_name === "com.picability.app")) process.exit(1); console.log("Firebase configuration verified");'
+
+      - name: Build shared React frontend
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/KBK-Picability-Frontend"
+          npm ci
+          npm run build
+
+      - name: Sync native Android project
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/KBK-Picability-Frontend"
+          npx cap sync android
+
+      - name: Check Android SDK
+        script: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?Android SDK unavailable}}"
+
+          if [ ! -d "$SDK/platforms/android-36" ]; then
+            sdkmanager --sdk_root="$SDK" --install "platforms;android-36"
+          fi
+
+      - name: Build signed Android App Bundle
+        script: |
+          set -euo pipefail
+          cd "$CM_BUILD_DIR/KBK-Picability-Frontend"
+
+          test -f "$CM_KEYSTORE_PATH"
+          test -n "$CM_KEYSTORE_PASSWORD"
+          test -n "$CM_KEY_ALIAS"
+          test -n "$CM_KEY_PASSWORD"
+
+          PICABILITY_ANDROID_VERSION_NAME=$(node -e 'const fs = require("fs"); const s = fs.readFileSync("ios/App/App.xcodeproj/project.pbxproj", "utf8"); const v = [...new Set([...s.matchAll(/MARKETING_VERSION\s*=\s*([0-9.]+);/g)].map(m => m[1]))]; if (v.length !== 1) process.exit(1); console.log(v[0]);')
+
+          export PICABILITY_ANDROID_VERSION_NAME
+          export PICABILITY_ANDROID_VERSION_CODE="$PROJECT_BUILD_NUMBER"
+
+          echo "Android version: $PICABILITY_ANDROID_VERSION_NAME"
+          echo "Android build: $PICABILITY_ANDROID_VERSION_CODE"
+
+          cd android
+          chmod +x gradlew
+
+          ./gradlew :app:processReleaseGoogleServices :app:bundleRelease
+
+      - name: Verify signed Android App Bundle
+        script: |
+          set -euo pipefail
+
+          AAB="$CM_BUILD_DIR/KBK-Picability-Frontend/android/app/build/outputs/bundle/release/app-release.aab"
+
+          test -s "$AAB"
+
+          jarsigner -verify "$AAB" | tee /tmp/picability-signing-check.txt
+
+          grep -q "jar verified" /tmp/picability-signing-check.txt
+
+          ls -lh "$AAB"
+
+    artifacts:
+      - KBK-Picability-Frontend/android/app/build/outputs/bundle/release/*.aab
