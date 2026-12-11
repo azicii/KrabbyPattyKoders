@@ -138,6 +138,63 @@ namespace Picability.Controllers
             });
         }
 
+        // PICABILITY_FCM_REGISTRATION_V1
+        public class AndroidSubscriptionDto
+        {
+            public string DeviceToken { get; set; } = string.Empty;
+        }
+
+        [HttpPost("android")]
+        public async Task<IActionResult> SaveAndroidSubscription(
+            [FromBody] AndroidSubscriptionDto dto)
+        {
+            var userId = GetCurrentUserId();
+
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized();
+
+            var token = dto.DeviceToken?.Trim();
+
+            if (string.IsNullOrWhiteSpace(token) ||
+                token.Length > 512 ||
+                token.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            {
+                return BadRequest(new
+                {
+                    message = "Invalid Android device token."
+                });
+            }
+
+            var endpoint = $"fcm:{token}";
+
+            var existing = await _context.PushSubscriptions
+                .FirstOrDefaultAsync(p => p.Endpoint == endpoint);
+
+            if (existing == null)
+            {
+                _context.PushSubscriptions.Add(new PushSubscription
+                {
+                    UserId = userId,
+                    Endpoint = endpoint,
+                    P256dh = "native",
+                    Auth = "native",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
+            else
+            {
+                existing.UserId = userId;
+                existing.LastUsedAt = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync();
+
+            return Ok(new
+            {
+                message = "Android notification registration saved."
+            });
+        }
+
         // PICABILITY_DEVICE_LOGOUT_CLEANUP_V1
         public class RemoveDeviceDto
         {
