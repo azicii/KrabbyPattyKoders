@@ -260,9 +260,51 @@ namespace Picability.Services
                 await _context.SaveChangesAsync();
             }
 
+            // PICABILITY_FCM_DELIVERY_V1
+            var androidSubscriptions = subscriptions
+                .Where(p => p.Endpoint.StartsWith(
+                    "fcm:", StringComparison.Ordinal))
+                .ToList();
+
+            foreach (var android in androidSubscriptions)
+            {
+                var delivery =
+                    await FcmNotificationService.SendAsync(
+                        _configuration,
+                        android.Endpoint.Substring(4),
+                        title,
+                        body,
+                        url);
+
+                if (delivery.Sent)
+                {
+                    result.Sent++;
+                    android.LastUsedAt = DateTime.UtcNow;
+                }
+                else
+                {
+                    result.Failed++;
+                    result.Errors.Add(delivery.Error);
+
+                    if (delivery.Remove)
+                    {
+                        _context.PushSubscriptions.Remove(android);
+                        result.Removed++;
+                    }
+                }
+            }
+
+            if (androidSubscriptions.Count > 0)
+            {
+                await _context.SaveChangesAsync();
+            }
+
             subscriptions = subscriptions
-                .Where(p => !p.Endpoint.StartsWith(
-                    "apns:", StringComparison.Ordinal))
+                .Where(p =>
+                    !p.Endpoint.StartsWith(
+                        "apns:", StringComparison.Ordinal) &&
+                    !p.Endpoint.StartsWith(
+                        "fcm:", StringComparison.Ordinal))
                 .ToList();
 
             if (subscriptions.Count == 0)
