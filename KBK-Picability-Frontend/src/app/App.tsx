@@ -1,3 +1,6 @@
+import { Capacitor as NativeNotificationPlatform } from '@capacitor/core';
+import { PushNotifications as NativeNotificationEvents } from '@capacitor/push-notifications';
+
 import { cleanupPushOnLogout } from './utils/pushNotifications';
 import { useState, useEffect, useRef} from 'react';
 import { HabitSelector } from './components/HabitSelector.tsx';
@@ -1342,6 +1345,79 @@ export default function App() {
             fetchPublicFeed();
         }
     }, [user, connectionStatus, accountStatusVerified, suspension !== null, restrictedToken]);
+
+    // PICABILITY_NATIVE_NOTIFICATION_OPEN_V1
+
+    const [nativePushOpenCount, setNativePushOpenCount] = useState(0);
+    const handledNativePushOpen = useRef(0);
+
+    useEffect(() => {
+        if (
+            !NativeNotificationPlatform.isNativePlatform() ||
+            !NativeNotificationPlatform.isPluginAvailable('PushNotifications')
+        ) return;
+
+        let disposed = false;
+
+        const registration = NativeNotificationEvents.addListener(
+            'pushNotificationActionPerformed',
+            action => {
+                if (disposed || action.actionId !== 'tap') return;
+
+                console.info('Picability native notification opened.');
+
+                setNativePushOpenCount(previous => previous + 1);
+            }
+        );
+
+        void registration.catch(() => {
+            console.warn('Native notification listener unavailable.');
+        });
+
+        return () => {
+            disposed = true;
+
+            void registration.then(
+                listener => listener.remove()
+            ).catch(() => {});
+        };
+    }, []);
+
+    useEffect(() => {
+        if (nativePushOpenCount === handledNativePushOpen.current) return;
+
+        if (!user) {
+            handledNativePushOpen.current = nativePushOpenCount;
+            return;
+        }
+
+        if (
+            connectionStatus !== 'connected' ||
+            !accountStatusVerified ||
+            suspension ||
+            restrictedToken
+        ) return;
+
+        handledNativePushOpen.current = nativePushOpenCount;
+
+        setCurrentScreen('tracker');
+        setMobileTab('tracker');
+
+        void refreshAppData().then(() => {
+            console.info('Picability notification data refresh completed.');
+        }).catch(() => {
+            console.warn('Picability notification data refresh failed.');
+        });
+
+    }, [
+        nativePushOpenCount,
+        user,
+        connectionStatus,
+        accountStatusVerified,
+        suspension,
+        restrictedToken
+    ]);
+
 
     useEffect(() => {
         if (!user || !('serviceWorker' in navigator)) return;
