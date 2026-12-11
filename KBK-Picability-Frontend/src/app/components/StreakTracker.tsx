@@ -4,7 +4,7 @@ import { Settings, Users, Sun, Moon, Plus, CheckCircle2, ChevronDown, LogOut, Ma
 import { useState, useEffect, useRef } from 'react';
 import * as LucideIcons from 'lucide-react';
 import { createPortal } from 'react-dom';
-import { canUsePushNotifications, enablePushNotifications, disablePushNotifications, getPushPermissionStatus } from '../utils/pushNotifications';
+import { canUsePushNotifications, enablePushNotifications, disablePushNotifications, getPushPermissionStatus, watchAndroidPushRegistration } from '../utils/pushNotifications';
 import {
     ProfileUserLink
 } from './ProfileUserLink';
@@ -214,6 +214,10 @@ export function StreakTracker({
     const pushBusyRef = useRef(false);
     const promptClaimRef = useRef(false);
     const promptHandledRef = useRef(false);
+
+    useEffect(() => {
+        return watchAndroidPushRegistration(user.token);
+    }, [user.token]);
 
     const refreshNotificationPreferences = async () => {
         const response = await fetch(notificationApi, {

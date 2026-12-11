@@ -174,7 +174,7 @@ async function enableNativePushNotifications(token: string) {
     }
 }
 
-export async function disablePushNotifications(token: string) {
+async function disablePushNotificationsCore(token: string) {
     const response = await fetch(
         `${BASE_URL}/api/PushSubscriptions/mine`,
         {
@@ -231,7 +231,7 @@ export function canUsePushNotifications() {
     );
 }
 
-export async function enablePushNotifications(token: string) {
+async function enablePushNotificationsCore(token: string) {
     if (isNativePush()) {
         await enableNativePushNotifications(token);
         return;
@@ -269,7 +269,7 @@ export async function enablePushNotifications(token: string) {
 }
 
 // PICABILITY_LOGOUT_PUSH_CLEANUP_V1
-export async function cleanupPushOnLogout(token: string) {
+async function cleanupPushOnLogoutCore(token: string) {
     if (isNativeAndroidPush()) {
         const endpoint = localStorage.getItem(
             'picabilityNativePushEndpoint'
@@ -357,4 +357,155 @@ export async function cleanupPushOnLogout(token: string) {
 
         await subscription?.unsubscribe();
     }
+}
+
+// PICABILITY_ANDROID_REFRESH_V1
+
+const androidEndpointKey = 'picabilityNativePushEndpoint';
+
+let androidPushQueue: Promise<unknown> = Promise.resolve();
+
+function queueAndroidPush<T>(
+    operation: () => Promise<T>
+): Promise<T> {
+    const result = androidPushQueue.then(operation, operation);
+
+    androidPushQueue = result.then(
+        () => undefined,
+        () => undefined
+    );
+
+    return result;
+}
+
+export async function enablePushNotifications(token: string) {
+    if (isNativeAndroidPush()) {
+        return queueAndroidPush(
+            () => enablePushNotificationsCore(token)
+        );
+    }
+
+    return enablePushNotificationsCore(token);
+}
+
+export async function disablePushNotifications(token: string) {
+    if (isNativeAndroidPush()) {
+        return queueAndroidPush(async () => {
+            await disablePushNotificationsCore(token);
+            localStorage.removeItem(androidEndpointKey);
+        });
+    }
+
+    return disablePushNotificationsCore(token);
+}
+
+export async function cleanupPushOnLogout(token: string) {
+    if (isNativeAndroidPush()) {
+        return queueAndroidPush(async () => {
+            try {
+                await cleanupPushOnLogoutCore(token);
+            } finally {
+                localStorage.removeItem(androidEndpointKey);
+            }
+        });
+    }
+
+    return cleanupPushOnLogoutCore(token);
+}
+
+export function watchAndroidPushRegistration(token: string) {
+    if (!isNativeAndroidPush() || !token) {
+        return () => {};
+    }
+
+    let stopped = false;
+    let lastAttempt = 0;
+
+    const refresh = () => {
+        if (
+            stopped ||
+            document.visibilityState !== 'visible' ||
+            Date.now() - lastAttempt < 60000
+        ) return;
+
+        lastAttempt = Date.now();
+
+        void queueAndroidPush(async () => {
+            if (stopped) return;
+
+            const previousEndpoint =
+                localStorage.getItem(androidEndpointKey);
+
+            if (!previousEndpoint?.startsWith('fcm:')) return;
+
+            const permission =
+                await PushNotifications.checkPermissions();
+
+            if (permission.receive !== 'granted') return;
+
+            const deviceToken = await registerNativeDevice();
+
+            if (
+                stopped ||
+                localStorage.getItem(androidEndpointKey) !==
+                    previousEndpoint
+            ) return;
+
+            const response = await fetch(
+                `${BASE_URL}/api/PushSubscriptions/android-refresh`,
+                {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`
+                    },
+                    body: JSON.stringify({
+                        previousEndpoint,
+                        deviceToken
+                    }),
+                    signal: AbortSignal.timeout(20000)
+                }
+            );
+
+            if (response.status === 409) {
+                console.info(
+                    'Android notification registration unavailable.'
+                );
+                return;
+            }
+
+            if (!response.ok) {
+                throw new Error(
+                    'Android notification refresh failed.'
+                );
+            }
+
+            localStorage.setItem(
+                androidEndpointKey,
+                `fcm:${deviceToken}`
+            );
+
+            console.info(
+                'Android notification registration refreshed.'
+            );
+        }).catch(() => {
+            console.warn(
+                'Android notification refresh will retry later.'
+            );
+        });
+    };
+
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+
+    const timer = window.setInterval(refresh, 30 * 60 * 1000);
+
+    refresh();
+
+    return () => {
+        stopped = true;
+        window.clearInterval(timer);
+        document.removeEventListener('visibilitychange', refresh);
+        window.removeEventListener('focus', refresh);
+    };
 }
