@@ -77,7 +77,7 @@
 </head>
 <body>
 
-    <!-- PICABILITY_UNIVERSAL_INVITE_V1 -->
+    <!-- PICABILITY_UNIVERSAL_INVITE_V2 -->
 
     <main>
         <img src="/pwa-512x512.png" alt="Picability">
@@ -99,22 +99,32 @@
             Download on the App Store
         </a>
 
-        <a class="button" id="android" hidden>
-            Get it on Google Play
-        </a>
+        <div id="androidBeta">
 
-        <p class="note" id="androidNote" hidden>
-            Android app coming soon. You can use Picability
-            in your browser today.
-        </p>
+            <p class="note">
+                Picability for Android is currently in closed beta.
+                Join the tester group first, then opt into the test.
+            </p>
+
+            <a class="button" id="androidGroup"
+               href="https://groups.google.com/g/picability-beta-testers">
+                1. Join Android tester group
+            </a>
+
+            <a class="button"
+               href="https://play.google.com/apps/testing/com.picability.app">
+                2. Join Android beta
+            </a>
+
+            <a class="button"
+               href="https://play.google.com/store/apps/details?id=com.picability.app">
+                3. Download on Google Play
+            </a>
+
+        </div>
     </main>
 
     <script>
-        const androidStorePublished = false;
-
-        const googlePlayUrl =
-            'https://play.google.com/store/apps/details?id=com.picability.app';
-
         const ua = navigator.userAgent || '';
 
         const isIOS =
@@ -125,30 +135,18 @@
         const isAndroid = /Android/i.test(ua);
 
         const ios = document.getElementById('ios');
-        const android = document.getElementById('android');
         const web = document.getElementById('web');
-
-        if (androidStorePublished) {
-            android.href = googlePlayUrl;
-            android.hidden = false;
-        }
+        const beta = document.getElementById('androidBeta');
+        const group = document.getElementById('androidGroup');
 
         if (isIOS) {
             ios.classList.add('primary');
             web.classList.remove('primary');
             ios.parentNode.insertBefore(ios, web);
-
-            window.location.replace(ios.href);
-
-        } else if (isAndroid && androidStorePublished) {
-            android.classList.add('primary');
-            web.classList.remove('primary');
-            android.parentNode.insertBefore(android, web);
-
-            window.location.replace(googlePlayUrl);
-
         } else if (isAndroid) {
-            document.getElementById('androidNote').hidden = false;
+            group.classList.add('primary');
+            web.classList.remove('primary');
+            beta.parentNode.insertBefore(beta, web);
         }
     </script>
 
