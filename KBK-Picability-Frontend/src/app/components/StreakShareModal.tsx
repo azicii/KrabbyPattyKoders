@@ -1,4 +1,5 @@
-﻿import {
+import { getInviteUrl } from '../utils/inviteLinks';
+import {
     Loader2,
     Share2,
     X
@@ -254,7 +255,7 @@ export function StreakShareModal({
                     `${streak.habitName} streak`,
 
                 text:
-                    `We made it to ${streak.streakCount} on our ${streak.habitName} streak 🔥\n\nhttps://picability.vercel.app`
+                    `We made it to ${streak.streakCount} on our ${streak.habitName} streak 🔥\n\n${getInviteUrl()}`
             };
 
             const supportsFileSharing =

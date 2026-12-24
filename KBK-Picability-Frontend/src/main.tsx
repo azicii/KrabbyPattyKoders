@@ -1,5 +1,17 @@
 import { Capacitor } from '@capacitor/core';
 
+/* Keep Android content inside native system bar boundaries. */
+if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+  const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+
+  if (viewport) {
+    viewport.content = viewport.content.replace(
+      'viewport-fit=cover',
+      'viewport-fit=contain'
+    );
+  }
+}
+
 if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'ios') {
   document.documentElement.classList.add('picability-native-ios');
 }
