@@ -402,7 +402,30 @@ export default function App() {
         );
     });
     const [selectedHabitType, setSelectedHabitType] = useState<number | 'create' | null>(null);
-    const [streaks, setStreaks] = useState<Streak[]>([]);
+    const [streakRecords, setStreaks] = useState<Streak[]>([]);
+    const [streakLoad, setStreakLoad] = useState<{
+        token: string;
+        status: 'loading' | 'ready' | 'error';
+    } | null>(null);
+    const streakSessionRef = useRef<string | null>(null);
+    const streakRequestRef = useRef(0);
+    const emptyStreaksRef = useRef<Streak[]>([]);
+    const streakLoadStatus =
+        streakLoad && streakLoad.token === user?.token
+            ? streakLoad.status
+            : 'loading';
+    const streaks = streakLoadStatus === 'ready' ? streakRecords : emptyStreaksRef.current;
+
+    useEffect(() => {
+        streakSessionRef.current = user?.token ?? null;
+        streakRequestRef.current += 1;
+        setStreakLoad(null);
+        setStreaks([]);
+        return () => {
+            streakSessionRef.current = null;
+            streakRequestRef.current += 1;
+        };
+    }, [user?.token]);
     const [preSelectedFriend, setPreSelectedFriend] = useState<User | null>(null);
     const [selectedGroupFriends, setSelectedGroupFriends] = useState<User[]>([]);
     const [isSelectingGroupFriends, setIsSelectingGroupFriends] = useState(false);
@@ -445,23 +468,32 @@ export default function App() {
 
     const fetchStreaks = async () => {
         if (!user) return;
+        const token = user.token;
+        if (streakSessionRef.current !== token) return;
+
+        const request = ++streakRequestRef.current;
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 90000);
+        const isCurrent = () =>
+            streakSessionRef.current === token &&
+            streakRequestRef.current === request;
+
+        setStreakLoad(previous =>
+            previous && previous.token === token && previous.status === 'ready'
+                ? previous
+                : { token, status: 'loading' }
+        );
 
         try {
             const response = await fetch(
                 `${BASE_URL}/api/Streaks/mine`,
                 {
-                    headers: getAuthHeaders(user.token)
+                    headers: getAuthHeaders(token), signal: controller.signal
                 }
             );
 
             if (!response.ok) {
-                console.error(
-                    'Failed to fetch streaks:',
-                    response.status,
-                    await response.text()
-                );
-
-                return;
+                throw new Error('Failed to fetch streaks: ' + response.status);
             }
 
             const data = await response.json();
@@ -752,12 +784,22 @@ export default function App() {
                     };
                 });
 
+            if (!isCurrent()) return;
             setStreaks(formattedStreaks);
+            setStreakLoad({ token, status: 'ready' });
         } catch (err) {
+            if (!isCurrent()) return;
+            setStreakLoad(previous =>
+                previous && previous.token === token && previous.status === 'ready'
+                    ? previous
+                    : { token, status: 'error' }
+            );
             console.error(
                 'Error fetching streaks:',
                 err
             );
+        } finally {
+            window.clearTimeout(timeout);
         }
     };
 
@@ -2759,6 +2801,8 @@ export default function App() {
                                 onStreakTap={handleCheckIn}
                                 onDismissStreak={handleDismissStreak}
                                 streaks={streaks}
+                                streakLoadStatus={streakLoadStatus}
+                                onRetryStreaks={fetchStreaks}
                                 streakInvites={streakInvites}
                                 sentStreakRequests={sentStreakRequests}
                                 onAcceptInvite={handleAcceptStreakInvite}

@@ -101,6 +101,8 @@ interface StreakTrackerProps {
     onStreakTap?: (streakId: number) => Promise<boolean>;
     onDismissStreak?: (streakId: number) => void;
     streaks: Streak[];
+    streakLoadStatus?: 'loading' | 'ready' | 'error';
+    onRetryStreaks?: () => Promise<void>;
     streakInvites?: any[];
     sentStreakRequests?: any[];
     onAcceptInvite?: (
@@ -148,6 +150,8 @@ export function StreakTracker({
     onStreakTap,
     onDismissStreak,
     streaks,
+    streakLoadStatus = 'ready',
+    onRetryStreaks,
     streakInvites = [],
     sentStreakRequests = [],
     onAcceptInvite,
@@ -4641,7 +4645,31 @@ export function StreakTracker({
                     document.body
                 )}
 
-                    {streaks.length === 0 && (
+                    {streakLoadStatus === 'loading' && (
+                        <div role="status" className="max-w-2xl mx-auto text-center py-16">
+                            <LucideIcons.LoaderCircle className="w-9 h-9 mx-auto mb-4 animate-spin text-teal-500" />
+                            <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>
+                                Loading your streaks...
+                            </p>
+                        </div>
+                    )}
+
+                    {streakLoadStatus === 'error' && (
+                        <div role="alert" className="max-w-2xl mx-auto text-center py-16 px-4">
+                            <p className={isDark ? 'text-slate-300' : 'text-slate-700'}>
+                                Could not load your streaks. Please try again.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => void onRetryStreaks?.()}
+                                className="mt-4 px-6 py-3 rounded-xl bg-teal-600 text-white font-semibold"
+                            >
+                                Retry
+                            </button>
+                        </div>
+                    )}
+
+                    {streakLoadStatus === 'ready' && streaks.length === 0 && (
                         <div className="max-w-2xl mx-auto text-center py-16">
                             <div
                                 className={`text-6xl mb-4 ${isDark ? 'opacity-50' : 'opacity-30'

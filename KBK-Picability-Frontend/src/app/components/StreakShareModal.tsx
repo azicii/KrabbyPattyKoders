@@ -1,7 +1,13 @@
 import { getInviteUrl } from '../utils/inviteLinks';
+import { Capacitor } from '@capacitor/core';
+import { Share } from '@capacitor/share';
+import { Filesystem, Directory } from '@capacitor/filesystem';
+import { Clipboard } from '@capacitor/clipboard';
 import {
     Loader2,
     Share2,
+    ImageIcon,
+    Link2,
     X
 } from 'lucide-react';
 
@@ -58,12 +64,13 @@ export function StreakShareModal({
     const [
         sharing,
         setSharing
-    ] = useState(false);
+    ] = useState<'image' | 'text' | 'copy' | null>(null);
 
     const [
         message,
         setMessage
     ] = useState('');
+    const [showShareText, setShowShareText] = useState(false);
 
     const participantNames =
         useMemo(() => {
@@ -105,6 +112,9 @@ export function StreakShareModal({
         const createImage =
             async () => {
                 try {
+                    setImageBlob(null);
+                    setPreviewUrl(null);
+                    setShowShareText(false);
                     setGenerating(
                         true
                     );
@@ -173,6 +183,7 @@ export function StreakShareModal({
                 } catch (
                 error
                 ) {
+                    if (disposed) return;
                     console.error(
                         'Could not generate streak share image:',
                         error
@@ -229,85 +240,141 @@ export function StreakShareModal({
     const fileName =
         `picability-${safeHabitName || 'streak'}-${streak.streakCount}.png`;
 
-    const shareImage =
-        async () => {
-            if (
-                !imageBlob ||
-                sharing
-            ) {
-                return;
+    const shareText =
+        `Our ${streak.habitName} streak is at ${streak.streakCount}!\n\nJoin us on Picability:\n${getInviteUrl()}`;
+
+    const isCancelled = (error: unknown) => {
+        const detail = error as { name?: string; message?: string } | null;
+        return detail?.name === 'AbortError' ||
+            /cancel|abort/i.test(detail?.message ?? String(error));
+    };
+
+    const copyText = async () => {
+        if (Capacitor.isNativePlatform()) {
+            await Clipboard.write({ string: shareText });
+        } else if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(shareText);
+        } else {
+            throw new Error('Clipboard unavailable');
+        }
+        setShowShareText(false);
+        setMessage('Streak text and link copied!');
+    };
+
+    const copyShareText = async () => {
+        if (sharing) return;
+        setSharing('copy');
+        setMessage('');
+        try {
+            await copyText();
+        } catch {
+            setShowShareText(true);
+            setMessage('Select and copy the text below.');
+        } finally {
+            setSharing(null);
+        }
+    };
+
+    const shareToApps = async () => {
+        if (sharing) return;
+        setSharing('text');
+        setMessage('');
+        try {
+            if (Capacitor.isNativePlatform()) {
+                await Share.share({ text: shareText, dialogTitle: 'Share your streak' });
+            } else if (typeof navigator.share === 'function') {
+                await navigator.share({ text: shareText });
+            } else {
+                await copyText();
             }
+        } catch (error) {
+            if (!isCancelled(error)) {
+                setShowShareText(true);
+                setMessage('Sharing is unavailable. You can copy the text below.');
+            }
+        } finally {
+            setSharing(null);
+        }
+    };
 
-            const file =
-                new File(
-                    [imageBlob],
-                    fileName,
-                    {
-                        type:
-                            'image/png'
-                    }
-                );
+    const downloadImage = (blob: Blob) => {
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = fileName;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+        setMessage('Image download started.');
+    };
 
-            const shareData = {
-                files: [file],
+    const shareImage = async () => {
+        if (!imageBlob || generating || sharing) return;
+        setSharing('image');
+        setMessage('');
+        try {
+            if (Capacitor.isNativePlatform()) {
+                const directory = 'picability-shares';
+                try {
+                    const entries = await Filesystem.readdir({
+                        path: directory, directory: Directory.Cache
+                    });
+                    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+                    await Promise.allSettled(entries.files
+                        .filter(entry => /^\d+-[a-z0-9-]+\.png$/.test(entry.name) &&
+                            Number(entry.name.split('-')[0]) < cutoff)
+                        .map(entry => Filesystem.deleteFile({
+                            path: `${directory}/${entry.name}`,
+                            directory: Directory.Cache
+                        })));
+                } catch {
+                    // Cache folder may not exist yet.
+                }
 
-                title:
-                    `${streak.habitName} streak`,
-
-                text:
-                    `We made it to ${streak.streakCount} on our ${streak.habitName} streak 🔥\n\n${getInviteUrl()}`
-            };
-
-            const supportsFileSharing =
-                typeof navigator.share ===
-                'function' &&
-                typeof navigator.canShare ===
-                'function' &&
-                navigator.canShare({
-                    files: [file]
+                const dataUrl = await new Promise<string>((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = () => typeof reader.result === 'string'
+                        ? resolve(reader.result)
+                        : reject(new Error('Image could not be encoded'));
+                    reader.onerror = () => reject(reader.error ?? new Error('Image read failed'));
+                    reader.readAsDataURL(imageBlob);
                 });
 
-            if (
-                !supportsFileSharing
-            ) {
-                setMessage(
-                    'Sharing files is not supported on this device.'
-                );
+                const comma = dataUrl.indexOf(',');
+                if (comma < 0) throw new Error('Invalid image data');
 
-                return;
-            }
+                const saved = await Filesystem.writeFile({
+                    path: `${directory}/${Date.now()}-${fileName}`,
+                    data: dataUrl.slice(comma + 1),
+                    directory: Directory.Cache,
+                    recursive: true
+                });
 
-            try {
-                setSharing(true);
-                setMessage('');
+                await Share.share({
+                    files: [saved.uri],
+                    dialogTitle: 'Share your streak image'
+                });
+            } else {
+                const file = new File([imageBlob], fileName, { type: 'image/png' });
 
-                await navigator.share(
-                    shareData
-                );
-            } catch (
-            error: any
-            ) {
-                /*
-                 * AbortError usually means the user simply
-                 * closed the system share sheet.
-                 */
-                if (
-                    error?.name !==
-                    'AbortError'
-                ) {
-                    console.error(
-                        'Could not share streak:',
-                        error
-                    );
-
-                    setMessage(
-                        'Sharing was not available. You can save the image instead.'
-                    );
+                if (typeof navigator.share === 'function' &&
+                    typeof navigator.canShare === 'function' &&
+                    navigator.canShare({ files: [file] })) {
+                    await navigator.share({ files: [file] });
+                } else {
+                    downloadImage(imageBlob);
                 }
-            } finally {
-                setSharing(false);
             }
-        };
+        } catch (error) {
+            if (!isCancelled(error)) {
+                console.error('Could not share streak image:', error);
+                setMessage('Image sharing is unavailable. You can still share or copy the text and link.');
+            }
+        } finally {
+            setSharing(null);
+        }
+    };
 
     return createPortal(
         <div
@@ -434,6 +501,19 @@ export function StreakShareModal({
                         )}
                     </div>
 
+                    {showShareText && (
+                        <textarea
+                            readOnly
+                            aria-label="Streak text and link"
+                            value={shareText}
+                            onFocus={event => event.currentTarget.select()}
+                            rows={4}
+                            className={`mt-4 w-full rounded-xl border p-3 text-sm ${isDark
+                                ? 'bg-slate-800 border-slate-700 text-slate-100'
+                                : 'bg-slate-100 border-slate-300 text-slate-900'}`}
+                        />
+                    )}
+
                     {message && (
                         <p
                             className={`text-sm text-center mt-4 ${isDark
@@ -445,46 +525,45 @@ export function StreakShareModal({
                         </p>
                     )}
 
-                    <div className="mt-5">
+                    <div className="mt-5 space-y-2.5">
                         <button
                             type="button"
-                            disabled={
-                                !imageBlob ||
-                                generating ||
-                                sharing
-                            }
-                            onClick={() =>
-                                void shareImage()
-                            }
-                            className="
-                                    w-full
-                                    flex
-                                    items-center
-                                    justify-center
-                                    gap-2
-                                    py-4
-                                    rounded-2xl
-                                    bg-gradient-to-r
-                                    from-teal-600
-                                    to-cyan-700
-                                    text-white
-                                    font-bold
-                                    text-base
-                                    shadow-lg
-                                    transition-all
-                                    active:scale-[0.98]
-                                    disabled:opacity-50
-                                "
-                                     >
-                            {sharing ? (
-                                <Loader2 className="w-5 h-5 animate-spin" />
-                            ) : (
-                                <Share2 className="w-5 h-5" />
-                            )}
+                            disabled={!imageBlob || generating || sharing !== null}
+                            onClick={() => void shareImage()}
+                            className="w-full flex items-center justify-center gap-2 py-4 rounded-2xl bg-gradient-to-r from-teal-600 to-cyan-700 text-white font-bold shadow-lg transition-all active:scale-[0.98] disabled:opacity-50"
+                        >
+                            {sharing === 'image'
+                                ? <Loader2 className="w-5 h-5 animate-spin" />
+                                : <ImageIcon className="w-5 h-5" />}
+                            {Capacitor.isNativePlatform() ? 'Share Image' : 'Share or Download Image'}
+                        </button>
 
-                            {sharing
-                                ? 'Opening Share...'
-                                : 'Share Streak'}
+                        <button
+                            type="button"
+                            disabled={sharing !== null}
+                            onClick={() => void shareToApps()}
+                            className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold transition-all disabled:opacity-50 ${isDark
+                                ? 'bg-slate-800 text-slate-100'
+                                : 'bg-slate-100 text-slate-800'}`}
+                        >
+                            {sharing === 'text'
+                                ? <Loader2 className="w-5 h-5 animate-spin" />
+                                : <Share2 className="w-5 h-5" />}
+                            Share to Apps
+                        </button>
+
+                        <button
+                            type="button"
+                            disabled={sharing !== null}
+                            onClick={() => void copyShareText()}
+                            className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-2xl font-semibold transition-all disabled:opacity-50 ${isDark
+                                ? 'bg-slate-800 text-slate-100'
+                                : 'bg-slate-100 text-slate-800'}`}
+                        >
+                            {sharing === 'copy'
+                                ? <Loader2 className="w-5 h-5 animate-spin" />
+                                : <Link2 className="w-5 h-5" />}
+                            Copy Text &amp; Link
                         </button>
                     </div>
                 </div>
